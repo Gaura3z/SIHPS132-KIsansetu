@@ -507,7 +507,17 @@ async function startServer() {
     const deal = deals.find((d) => d.id === req.params.id);
     if (!deal) return res.status(404).json({ error: 'Deal not found' });
 
-    const { nextState, notes, verificationData, logisticsData } = req.body;
+    const {
+      nextState,
+      notes,
+      actor,
+      verificationData,
+      logisticsData,
+      farmerSignature,
+      buyerSignature,
+      logisticsBooking,
+      weighbridgeReceipt,
+    } = req.body;
     if (!nextState) return res.status(400).json({ error: 'nextState is required' });
 
     deal.currentState = nextState;
@@ -516,7 +526,7 @@ async function startServer() {
     deal.stateHistory.push({
       state: nextState,
       timestamp: new Date().toISOString(),
-      actor: `${activeUser.name} (${activeUser.role})`,
+      actor: actor || `${activeUser.name} (${activeUser.role})`,
       notes: notes || `Advanced deal to ${nextState}`,
     });
 
@@ -525,6 +535,18 @@ async function startServer() {
     }
     if (logisticsData) {
       deal.logistics = logisticsData;
+    }
+    if (farmerSignature) {
+      deal.farmerSignature = farmerSignature;
+    }
+    if (buyerSignature) {
+      deal.buyerSignature = buyerSignature;
+    }
+    if (logisticsBooking) {
+      deal.logisticsBooking = logisticsBooking;
+    }
+    if (weighbridgeReceipt) {
+      deal.weighbridgeReceipt = weighbridgeReceipt;
     }
 
     // Escrow management based on state

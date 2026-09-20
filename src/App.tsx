@@ -21,11 +21,45 @@ import { BuyerDashboard } from './components/buyer/BuyerDashboard.js';
 import { AdminDashboard } from './components/admin/AdminDashboard.js';
 import { LogisticsDashboard } from './components/logistics/LogisticsDashboard.js';
 import { DisputeGrievanceView } from './components/grievance/DisputeGrievanceView.js';
+import { DealHistoryView } from './components/deals/DealHistoryView.js';
+import { AuthModal } from './components/auth/AuthModal.js';
 
 const MainLayout: React.FC = () => {
   const { role, activeTab, isAssistantOpen, setIsAssistantOpen, setActiveTab } = useAuth();
 
+  // Ensure scroll is at the top whenever the page or active tab changes
+  React.useEffect(() => {
+    const scrollUp = () => {
+      try {
+        window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+        document.documentElement.scrollTop = 0;
+        document.body.scrollTop = 0;
+        const root = document.getElementById('root');
+        if (root) root.scrollTop = 0;
+        const anchor = document.getElementById('app-top-anchor');
+        if (anchor) anchor.scrollIntoView({ behavior: 'instant', block: 'start' });
+      } catch {
+        // fallback
+      }
+    };
+    scrollUp();
+    requestAnimationFrame(scrollUp);
+    const t1 = setTimeout(scrollUp, 50);
+    const t2 = setTimeout(scrollUp, 150);
+    const t3 = setTimeout(scrollUp, 300);
+    return () => {
+      clearTimeout(t1);
+      clearTimeout(t2);
+      clearTimeout(t3);
+    };
+  }, [activeTab]);
+
   const renderContent = () => {
+    // Universal routes accessible to all stakeholders
+    if (activeTab === 'deal-history' || activeTab === 'history') {
+      return <DealHistoryView />;
+    }
+
     // Role-specific primary portals
     if (role === 'FPO') {
       if (activeTab === 'market') return <MarketIntelligence />;
@@ -46,6 +80,7 @@ const MainLayout: React.FC = () => {
 
     if (role === 'LOGISTICS') {
       if (activeTab === 'transport') return <FreightCalculatorView />;
+      if (activeTab === 'deals') return <DealsTrackerView />;
       if (activeTab === 'grievance') return <DisputeGrievanceView />;
       return <LogisticsDashboard />;
     }
@@ -88,6 +123,7 @@ const MainLayout: React.FC = () => {
 
   return (
     <div className="min-h-screen bg-[#f8fafc] flex flex-col selection:bg-emerald-100 selection:text-emerald-900">
+      <div id="app-top-anchor" className="h-0 w-0 pointer-events-none" aria-hidden="true" />
       <TopBar />
 
       <div className="flex-1 flex max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-6 gap-6">
@@ -110,6 +146,9 @@ const MainLayout: React.FC = () => {
         onClose={() => setIsAssistantOpen(false)}
         onNavigateToRecommendations={() => setActiveTab('recommendations')}
       />
+
+      {/* Multi-Stakeholder Registration & Login Modal */}
+      <AuthModal />
     </div>
   );
 };

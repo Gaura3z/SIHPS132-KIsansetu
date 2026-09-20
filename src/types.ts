@@ -230,6 +230,41 @@ export interface TransactionDeal {
     status: 'OPEN' | 'INVESTIGATING' | 'RESOLVED';
     filedAt: string;
   };
+  farmerSignature?: {
+    signed: boolean;
+    timestamp?: string;
+    signerName?: string;
+  };
+  buyerSignature?: {
+    signed: boolean;
+    timestamp?: string;
+    signerName?: string;
+    escrowFunded: boolean;
+    escrowRef?: string;
+    amount?: number;
+  };
+  logisticsBooking?: {
+    providerId: string;
+    providerName: string;
+    vehicleType: string;
+    ratePerKm: number;
+    estimatedFreight: number;
+    status: 'PENDING_ACCEPTANCE' | 'ACCEPTED' | 'REJECTED';
+    requestedAt: string;
+    vehicleNumber?: string;
+    driverName?: string;
+    driverPhone?: string;
+  };
+  weighbridgeReceipt?: {
+    slipNumber: string;
+    weighbridgeName: string;
+    grossWeightKg: number;
+    tareWeightKg: number;
+    netWeightKg: number;
+    verifiedAt: string;
+    verifiedBy: string;
+    approved: boolean;
+  };
   createdAt: string;
   updatedAt: string;
 }

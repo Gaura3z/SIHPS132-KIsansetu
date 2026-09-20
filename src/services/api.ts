@@ -134,12 +134,29 @@ export async function transitionDeal(
   nextState: string,
   notes?: string,
   verificationData?: any,
-  logisticsData?: any
+  logisticsData?: any,
+  extra?: {
+    actor?: string;
+    farmerSignature?: any;
+    buyerSignature?: any;
+    logisticsBooking?: any;
+    weighbridgeReceipt?: any;
+  }
 ): Promise<TransactionDeal> {
   const res = await fetch(`/api/deals/${dealId}/transition`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ nextState, notes, verificationData, logisticsData }),
+    body: JSON.stringify({
+      nextState,
+      notes,
+      verificationData,
+      logisticsData,
+      actor: extra?.actor,
+      farmerSignature: extra?.farmerSignature,
+      buyerSignature: extra?.buyerSignature,
+      logisticsBooking: extra?.logisticsBooking,
+      weighbridgeReceipt: extra?.weighbridgeReceipt,
+    }),
   });
   if (!res.ok) throw new Error('Failed to transition deal');
   return res.json();

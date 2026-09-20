@@ -241,11 +241,62 @@ export const MarketIntelligence: React.FC = () => {
     return Array.from(map.values());
   }, [mandiList, selectedDistrict]);
 
+  // Mandis available for Dropdown 3 (Select Specific APMC Mandi)
+  const availableDropdownMarkets = useMemo(() => {
+    // 1. If filteredMandis has results, use them with deduplicated market names
+    if (filteredMandis.length > 0) {
+      const seen = new Set<string>();
+      return filteredMandis.filter((m) => {
+        if (seen.has(m.marketName)) return false;
+        seen.add(m.marketName);
+        return true;
+      });
+    }
+
+    // 2. If district is selected, always show all APMCs in that district so user can click them!
+    if (selectedDistrict !== 'All') {
+      const norm = normalizeDistrict(selectedDistrict).toLowerCase();
+      const inDist = mandiList.filter((m) => normalizeDistrict(m.district).toLowerCase() === norm);
+      const seen = new Set<string>();
+      return inDist.filter((m) => {
+        if (seen.has(m.marketName)) return false;
+        seen.add(m.marketName);
+        return true;
+      });
+    }
+
+    // 3. Otherwise, statewide unique markets
+    const seen = new Set<string>();
+    return mandiList.filter((m) => {
+      if (seen.has(m.marketName)) return false;
+      seen.add(m.marketName);
+      return true;
+    });
+  }, [filteredMandis, selectedDistrict, mandiList]);
+
   const handleSelectMarket = async (marketName: string) => {
     setSelectedMarket(marketName);
     if (marketName !== 'All') {
+      // Check if current commodity is traded at this market
+      const marketObs = mandiList.filter((m) => m.marketName.toLowerCase() === marketName.toLowerCase());
+      const hasCurrentComm = marketObs.some(
+        (m) =>
+          selectedCommodity === 'All' ||
+          m.commodity.toLowerCase() === selectedCommodity.toLowerCase() ||
+          m.commodity.toLowerCase().includes(selectedCommodity.toLowerCase()) ||
+          selectedCommodity.toLowerCase().includes(m.commodity.toLowerCase())
+      );
+      // Auto-switch to available commodity if current crop isn't traded here
+      if (!hasCurrentComm && marketObs.length > 0 && selectedCommodity !== 'All') {
+        setSelectedCommodity(marketObs[0].commodity);
+      }
       try {
-        const trend = await getMarketTrends(selectedCommodity === 'All' ? 'Onion' : selectedCommodity, marketName);
+        const cropForTrend = hasCurrentComm
+          ? selectedCommodity === 'All'
+            ? (marketObs[0]?.commodity || 'Soybean')
+            : selectedCommodity
+          : (marketObs[0]?.commodity || 'Soybean');
+        const trend = await getMarketTrends(cropForTrend, marketName);
         setTrendData(trend);
       } catch (e) {
         console.warn('Trend fetch failed:', e);
@@ -344,18 +395,33 @@ export const MarketIntelligence: React.FC = () => {
             2. Select District (Maharashtra)
           </label>
           <select
+            id="mandi-district-select"
             value={selectedDistrict}
             onChange={(e) => handleDistrictChange(e.target.value)}
-            className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-600/30 transition-all"
+            className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-600/30 transition-all cursor-pointer"
           >
             <option value="All">All Maharashtra Districts ({districtsList.length})</option>
             {districtsList.map((d) => {
-              const count = mandiList.filter(
-                (m) => normalizeDistrict(m.district).toLowerCase() === normalizeDistrict(d).toLowerCase()
+              const normD = normalizeDistrict(d).toLowerCase();
+              const countForCommodity = mandiList.filter(
+                (m) =>
+                  normalizeDistrict(m.district).toLowerCase() === normD &&
+                  (selectedCommodity === 'All' ||
+                    m.commodity.toLowerCase() === selectedCommodity.toLowerCase() ||
+                    m.commodity.toLowerCase().includes(selectedCommodity.toLowerCase()) ||
+                    selectedCommodity.toLowerCase().includes(m.commodity.toLowerCase()))
               ).length;
+              const totalInDistrict = mandiList.filter(
+                (m) => normalizeDistrict(m.district).toLowerCase() === normD
+              ).length;
+
               return (
                 <option key={d} value={d}>
-                  {d} District {count > 0 ? `(${count} APMCs)` : ''}
+                  {d} District {selectedCommodity !== 'All'
+                    ? countForCommodity > 0
+                      ? `(${countForCommodity} for ${selectedCommodity})`
+                      : `(${totalInDistrict} APMCs other crops)`
+                    : `(${totalInDistrict} APMCs)`}
                 </option>
               );
             })}
@@ -368,14 +434,19 @@ export const MarketIntelligence: React.FC = () => {
             3. Select Specific APMC Mandi
           </label>
           <select
+            id="mandi-market-select"
             value={selectedMarket}
             onChange={(e) => handleSelectMarket(e.target.value)}
-            className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-600/30 transition-all"
+            className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-600/30 transition-all cursor-pointer"
           >
-            <option value="All">All Reporting Mandis ({filteredMandis.length} Results)</option>
-            {filteredMandis.map((m) => (
-              <option key={m.id} value={m.marketName}>
-                {m.marketName} ({m.district}) - {m.commodity}
+            <option value="All">
+              {selectedDistrict !== 'All'
+                ? `All ${selectedDistrict} APMCs (${availableDropdownMarkets.length} Available)`
+                : `All Reporting Mandis (${availableDropdownMarkets.length} Results)`}
+            </option>
+            {availableDropdownMarkets.map((m) => (
+              <option key={`${m.marketName}-${m.id}`} value={m.marketName}>
+                {m.marketName} ({m.district}) - {m.commodity} (₹{m.modalPrice}/Qtl)
               </option>
             ))}
           </select>

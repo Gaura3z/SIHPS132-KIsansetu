@@ -6,10 +6,16 @@ declare global {
   interface Window {
     google?: any;
     initGoogleMapsPromise?: Promise<any>;
+    gm_authFailure?: () => void;
+    __googleMapsAuthFailed?: boolean;
   }
 }
 
 let cachedApiKey: string | null = null;
+
+export function isGoogleMapsAuthFailed(): boolean {
+  return typeof window !== 'undefined' && Boolean(window.__googleMapsAuthFailed);
+}
 
 export async function getGoogleMapsApiKey(): Promise<string> {
   if (cachedApiKey) return cachedApiKey;
@@ -38,6 +44,19 @@ export async function getGoogleMapsApiKey(): Promise<string> {
 export function loadGoogleMapsApi(): Promise<any> {
   if (typeof window === 'undefined') return Promise.reject(new Error('Window not defined'));
 
+  // Ensure gm_authFailure hook is gracefully registered
+  if (!window.gm_authFailure) {
+    window.gm_authFailure = () => {
+      console.warn('Google Maps API authentication failed or no quota. Gracefully falling back to interactive simulator.');
+      window.__googleMapsAuthFailed = true;
+      window.dispatchEvent(new CustomEvent('google-maps-auth-failure'));
+    };
+  }
+
+  if (window.__googleMapsAuthFailed) {
+    return Promise.reject(new Error('Google Maps authentication failed - using offline route simulator'));
+  }
+
   if (window.google?.maps) {
     return Promise.resolve(window.google.maps);
   }
@@ -49,6 +68,12 @@ export function loadGoogleMapsApi(): Promise<any> {
   window.initGoogleMapsPromise = new Promise(async (resolve, reject) => {
     try {
       const apiKey = await getGoogleMapsApiKey();
+      if (!apiKey || apiKey.trim() === '') {
+        window.__googleMapsAuthFailed = true;
+        reject(new Error('No Google Maps API key found'));
+        return;
+      }
+
       const existingScript = document.getElementById('google-maps-js-sdk') as HTMLScriptElement;
 
       if (existingScript) {
@@ -57,7 +82,10 @@ export function loadGoogleMapsApi(): Promise<any> {
           return;
         }
         existingScript.addEventListener('load', () => resolve(window.google?.maps));
-        existingScript.addEventListener('error', (e) => reject(e));
+        existingScript.addEventListener('error', (e) => {
+          window.__googleMapsAuthFailed = true;
+          reject(e);
+        });
         return;
       }
 
@@ -71,17 +99,20 @@ export function loadGoogleMapsApi(): Promise<any> {
         if (window.google?.maps) {
           resolve(window.google.maps);
         } else {
+          window.__googleMapsAuthFailed = true;
           reject(new Error('Google Maps loaded but window.google.maps is undefined'));
         }
       };
 
       script.onerror = (err) => {
-        console.error('Failed to load Google Maps SDK:', err);
+        window.__googleMapsAuthFailed = true;
+        console.warn('Google Maps SDK could not be reached, switching to high-fidelity fallback:', err);
         reject(err);
       };
 
       document.head.appendChild(script);
     } catch (err) {
+      window.__googleMapsAuthFailed = true;
       reject(err);
     }
   });

@@ -19,6 +19,7 @@ import {
   Sparkles,
   Award,
   Gavel,
+  History,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.js';
 import { useLanguage } from '../../context/LanguageContext.js';
@@ -64,6 +65,12 @@ export const Sidebar: React.FC = () => {
   ];
 
   const farmerToolsNav: NavItem[] = [
+    {
+      id: 'deal-history',
+      label: { en: 'Deal History & Audit Log', mr: 'सौद्यांचा इतिहास व नोंदी' },
+      icon: History,
+      badge: { en: 'Audit', mr: 'नोंद' },
+    },
     {
       id: 'grievance',
       label: { en: 'Dispute & Grievance Desk', mr: 'तक्रार व वाद निवारण कक्ष' },
@@ -115,6 +122,11 @@ export const Sidebar: React.FC = () => {
       icon: FileCheck2,
     },
     {
+      id: 'deal-history',
+      label: { en: 'Deal History & Ledger', mr: 'सौद्यांचा इतिहास' },
+      icon: History,
+    },
+    {
       id: 'grievance',
       label: { en: 'Dispute & Conciliation', mr: 'तक्रार व लवाद कक्ष' },
       icon: Gavel,
@@ -154,6 +166,11 @@ export const Sidebar: React.FC = () => {
       icon: FileCheck2,
     },
     {
+      id: 'deal-history',
+      label: { en: 'Contract History', mr: 'सौदे इतिहास' },
+      icon: History,
+    },
+    {
       id: 'grievance',
       label: { en: 'Dispute & Claims Desk', mr: 'तक्रार व नुकसानभरपाई' },
       icon: Gavel,
@@ -183,6 +200,11 @@ export const Sidebar: React.FC = () => {
       icon: Truck,
     },
     {
+      id: 'deal-history',
+      label: { en: 'Trip History & Receipts', mr: 'वाहतूक इतिहास' },
+      icon: History,
+    },
+    {
       id: 'storage',
       label: { en: 'Warehouse Terminals', mr: 'गोदाम टर्मिनल्स' },
       icon: Warehouse,
@@ -210,6 +232,12 @@ export const Sidebar: React.FC = () => {
       id: 'deals',
       label: { en: 'All Deals & Escrow Ledger', mr: 'सर्व सौदे व एस्क्रो खाते' },
       icon: FileCheck2,
+    },
+    {
+      id: 'deal-history',
+      label: { en: 'State Trade History', mr: 'राज्य सौदे इतिहास' },
+      icon: History,
+      badge: { en: 'Audit', mr: 'नोंद' },
     },
     {
       id: 'grievance',

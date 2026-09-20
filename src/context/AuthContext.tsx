@@ -17,6 +17,9 @@ interface AuthContextType {
   setAssistantModalOpen: (open: boolean) => void;
   isAssistantOpen: boolean;
   setIsAssistantOpen: (open: boolean) => void;
+  isAuthModalOpen: boolean;
+  setIsAuthModalOpen: (open: boolean) => void;
+  loginAsUser: (profile: UserProfile) => void;
   selectedTargetWarehouseId: string | null;
   setSelectedTargetWarehouseId: (id: string | null) => void;
   selectedTargetBuyerId: string | null;
@@ -33,11 +36,45 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState<boolean>(true);
   const [weather, setWeather] = useState<WeatherCondition | null>(null);
   const [currentDistrict, setCurrentDistrict] = useState<string>('Nashik');
-  const [activeTab, setActiveTab] = useState<string>('dashboard');
+  const [activeTab, _setActiveTab] = useState<string>('dashboard');
   const [assistantModalOpen, setAssistantModalOpen] = useState<boolean>(false);
+  const [isAuthModalOpen, setIsAuthModalOpen] = useState<boolean>(false);
   const [selectedTargetWarehouseId, setSelectedTargetWarehouseId] = useState<string | null>(null);
   const [selectedTargetBuyerId, setSelectedTargetBuyerId] = useState<string | null>(null);
   const [selectedTargetMandiName, setSelectedTargetMandiName] = useState<string | null>(null);
+
+  // Globally guarantee that every tab / page / step navigation scrolls smoothly to the very top!
+  const scrollToTop = () => {
+    try {
+      window.scrollTo({ top: 0, left: 0, behavior: 'instant' });
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+      const root = document.getElementById('root');
+      if (root) root.scrollTop = 0;
+      const topAnchor = document.getElementById('app-top-anchor');
+      if (topAnchor) topAnchor.scrollIntoView({ behavior: 'instant', block: 'start' });
+    } catch {
+      // fallback
+    }
+  };
+
+  const setActiveTab = (tab: string) => {
+    _setActiveTab(tab);
+    scrollToTop();
+    requestAnimationFrame(() => scrollToTop());
+    setTimeout(() => scrollToTop(), 50);
+    setTimeout(() => scrollToTop(), 150);
+  };
+
+  const loginAsUser = (profile: UserProfile) => {
+    setUser(profile);
+    setRole(profile.role);
+    if (profile.district) {
+      setCurrentDistrict(profile.district);
+    }
+    setActiveTab('dashboard');
+    setIsAuthModalOpen(false);
+  };
 
   const changeDistrict = async (newDistrict: string) => {
     if (!newDistrict || newDistrict === 'All') return;
@@ -118,6 +155,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setAssistantModalOpen,
         isAssistantOpen: assistantModalOpen,
         setIsAssistantOpen: setAssistantModalOpen,
+        isAuthModalOpen,
+        setIsAuthModalOpen,
+        loginAsUser,
         selectedTargetWarehouseId,
         setSelectedTargetWarehouseId,
         selectedTargetBuyerId,

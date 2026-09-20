@@ -88,6 +88,14 @@ export const FarmLocationPickerModal: React.FC<FarmLocationPickerModalProps> = (
     setLoadingMap(true);
     setMapError(null);
 
+    const handleAuthFail = () => {
+      if (isMounted) {
+        setMapError('Google Maps demo mode: You can select district directly or use GPS.');
+        setLoadingMap(false);
+      }
+    };
+    window.addEventListener('google-maps-auth-failure', handleAuthFail);
+
     loadGoogleMapsApi()
       .then((maps) => {
         if (!isMounted || !mapContainerRef.current) return;
@@ -175,6 +183,7 @@ export const FarmLocationPickerModal: React.FC<FarmLocationPickerModalProps> = (
 
     return () => {
       isMounted = false;
+      window.removeEventListener('google-maps-auth-failure', handleAuthFail);
       mapInstanceRef.current = null;
       markerInstanceRef.current = null;
     };

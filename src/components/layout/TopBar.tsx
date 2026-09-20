@@ -18,7 +18,7 @@ import { UserRole } from '../../types.js';
 import { SihComplianceModal } from '../common/SihComplianceModal.js';
 
 export const TopBar: React.FC = () => {
-  const { user, role, switchRole, weather, currentDistrict, changeDistrict, setAssistantModalOpen } = useAuth();
+  const { user, role, switchRole, weather, currentDistrict, changeDistrict, setAssistantModalOpen, setIsAuthModalOpen } = useAuth();
   const { language, setLanguage, t, formatNumber } = useLanguage();
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
   const [sihModalOpen, setSihModalOpen] = useState(false);
@@ -205,6 +205,14 @@ export const TopBar: React.FC = () => {
               <span className="text-[11px] text-emerald-600 font-normal hidden md:inline">
                 • {t.voiceAssistantSub}
               </span>
+            </button>
+
+            {/* Login / Register Modal Button */}
+            <button
+              onClick={() => setIsAuthModalOpen(true)}
+              className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
+            >
+              <span>{language === 'mr' ? 'नोंदणी / लॉगिन' : 'Login / Register'}</span>
             </button>
 
             {/* Quick Role Switcher Pill */}
