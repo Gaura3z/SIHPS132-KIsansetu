@@ -21,10 +21,12 @@ import { fetchProduceLots, createProduceLot } from '../../services/api.js';
 import { ProduceCrop, ProduceLot, QualityGrade } from '../../types.js';
 import { Badge } from '../common/Badge.js';
 import { useAuth } from '../../context/AuthContext.js';
+import { useLanguage } from '../../context/LanguageContext.js';
 import { FarmLocationPickerModal } from '../common/FarmLocationPickerModal.js';
 
 export const LotsView: React.FC = () => {
   const { setActiveTab } = useAuth();
+  const { language, t, formatNumber } = useLanguage();
   const [lots, setLots] = useState<ProduceLot[]>([]);
   const [loading, setLoading] = useState(true);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -134,7 +136,7 @@ export const LotsView: React.FC = () => {
           className="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-2 w-fit cursor-pointer"
         >
           <Plus className="w-4 h-4" />
-          <span>+ नवीन शेतमाल जोडा (Add Lot)</span>
+          <span>{language === 'mr' ? '+ नवीन शेतमाल जोडा' : '+ List New Harvest Lot'}</span>
         </button>
       </div>
 
@@ -146,7 +148,11 @@ export const LotsView: React.FC = () => {
           className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-bold text-xs shadow-xs flex items-center gap-1.5 cursor-pointer"
         >
           <PackageCheck className="w-3.5 h-3.5 text-white" />
-          <span>१. माझा शेतमाल ({lots.length})</span>
+          <span>
+            {language === 'mr'
+              ? `१. माझा शेतमाल (${formatNumber(lots.length)})`
+              : `1. My Harvest Lots (${lots.length})`}
+          </span>
         </button>
 
         <button
@@ -155,7 +161,7 @@ export const LotsView: React.FC = () => {
           className="px-3 py-1.5 rounded-lg text-slate-700 hover:bg-white hover:text-slate-900 font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-all"
         >
           <Search className="w-3.5 h-3.5 text-slate-500" />
-          <span>२. खरेदीदार शोध (Direct Buyers)</span>
+          <span>{language === 'mr' ? '२. थेट खरेदीदार शोध' : '2. Algorithmic Buyer Matches'}</span>
         </button>
 
         <button
@@ -164,7 +170,7 @@ export const LotsView: React.FC = () => {
           className="px-3 py-1.5 rounded-lg text-slate-700 hover:bg-white hover:text-slate-900 font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-all"
         >
           <MessageSquareDiff className="w-3.5 h-3.5 text-slate-500" />
-          <span>३. आलेले प्रस्ताव (Offers & Bids)</span>
+          <span>{language === 'mr' ? '३. आलेले प्रस्ताव व बोली' : '3. Incoming Buyer Offers & Bids'}</span>
         </button>
       </div>
 
@@ -249,13 +255,17 @@ export const LotsView: React.FC = () => {
       <div className="bg-gradient-to-r from-emerald-800 to-emerald-950 text-white rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
         <div>
           <div className="text-[11px] font-bold text-emerald-300 uppercase tracking-wider mb-1">
-            पायरी ३ पूर्ण झाली? (Completed Step 3?)
+            {language === 'mr' ? 'पायरी ३ पूर्ण झाली?' : 'Step 3 Completed?'}
           </div>
           <h4 className="text-base font-bold font-serif">
-            आता झालेला सौदा व बँक पेमेंट तपासा (Track Deals & Escrow Payment)
+            {language === 'mr'
+              ? 'आता झालेला सौदा, गाडी व बँक पेमेंट तपासा'
+              : 'Now Track Confirmed Deals, Logistics & Bank Payment'}
           </h4>
           <p className="text-xs text-emerald-100/80 mt-0.5 max-w-2xl">
-            खरेदीदाराने मंजूर केलेला सौदा, वाहनाचे थेट लोकेशन आणि बँकेतील सुरक्षित एस्क्रो पेमेंट तपासा.
+            {language === 'mr'
+              ? 'खरेदीदाराने मंजूर केलेला सौदा, वाहनाचे थेट लोकेशन आणि बँकेतील सुरक्षित एस्क्रो पेमेंट तपासा.'
+              : 'Monitor buyer contract acceptance, weighbridge dispatch, live truck transit, and 100% escrow bank settlement.'}
           </p>
         </div>
         <button
@@ -263,7 +273,11 @@ export const LotsView: React.FC = () => {
           onClick={() => setActiveTab('deals')}
           className="px-5 py-2.5 rounded-xl bg-white text-emerald-900 hover:bg-emerald-50 text-xs font-bold transition-all shadow-sm flex items-center gap-2 shrink-0 cursor-pointer"
         >
-          <span>पुढील पायरी ४: सौदा व पेमेंट तपासा</span>
+          <span>
+            {language === 'mr'
+              ? 'पुढील पायरी ४: सौदा व पेमेंट तपासा'
+              : 'Proceed to Step 4: Track Deals & Payment'}
+          </span>
           <ArrowRight className="w-4 h-4 text-emerald-700" />
         </button>
       </div>

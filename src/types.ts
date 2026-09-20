@@ -234,6 +234,54 @@ export interface TransactionDeal {
   updatedAt: string;
 }
 
+export type GrievanceCategory =
+  | 'WEIGHBRIDGE_DISCREPANCY'
+  | 'MOISTURE_ASSAY_DOWNGRADE'
+  | 'TRANSIT_DAMAGE_SPOILAGE'
+  | 'ESCROW_PAYMENT_DELAY'
+  | 'UNAUTHORIZED_APMC_DEDUCTION';
+
+export type GrievanceStatus = 'OPEN' | 'IN_CONCILIATION' | 'HEARING_SCHEDULED' | 'RESOLVED' | 'REJECTED';
+
+export interface GrievanceCase {
+  id: string;
+  caseNumber: string;
+  dealId?: string;
+  dealNumber?: string;
+  category: GrievanceCategory;
+  title: string;
+  claimantRole: 'FARMER' | 'BUYER' | 'FPO';
+  claimantName: string;
+  claimantPhone: string;
+  respondentName: string;
+  respondentOrg?: string;
+  commodity?: string;
+  quantityQuintals?: number;
+  disputedAmount: number;
+  description: string;
+  evidence: {
+    weighbridgeSlipNo?: string;
+    assayLabReportNo?: string;
+    photographicProof?: string;
+    supportingDocName?: string;
+  };
+  status: GrievanceStatus;
+  filedDate: string;
+  assignedMediator?: {
+    name: string;
+    designation: string;
+    jurisdiction: string;
+  };
+  resolution?: {
+    rulingDate: string;
+    orderSummary: string;
+    settlementAmountToFarmer: number;
+    settlementRefundToBuyer: number;
+    penaltiesImposed?: string;
+    arbitratorSignature: string;
+  };
+}
+
 export interface MandiObservation {
   id: string;
   state: string;
@@ -286,18 +334,61 @@ export interface MspInformation {
 
 export interface StorageFacility {
   id: string;
+  warehouseCode?: string;
   name: string;
   type: 'MSWC_GOV_WAREHOUSE' | 'WDRA_COLD_STORAGE' | 'VENTILATED_ONION_CHAWL' | 'AGRI_LOGISTICS_PARK';
   district: string;
+  region?: string;
+  taluka?: string;
   address: string;
   coordinates: { lat: number; lng: number };
   totalCapacityQuintals: number;
   availableCapacityQuintals: number;
+  totalCapacityMT?: number;
+  vacantCapacityMT?: number;
   ratePerQtlPerMonth: number;
   minHoldingDays: number;
   temperatureControlled: boolean;
   insuranceCovered: boolean;
-  pledgeLoanAvailable: boolean; // e-NWR warehouse receipt loan
+  pledgeLoanAvailable: boolean; // e-NWR warehouse receipt loan eligibility
+  source?: 'MSWC' | 'WDRA_REGISTERED_FPO' | 'APMC_COMPLEX';
+  sourceUrl?: string;
+  sourceUpdatedAt?: string;
+  syncedAt?: string;
+  dataStatus?: 'LATEST_AVAILABLE' | 'OFFLINE_CACHE';
+  contactPhone?: string;
+  contactEmail?: string;
+  tariffReference?: string;
+}
+
+export type StorageRequestStatus = 'REQUESTED' | 'UNDER_REVIEW' | 'CONFIRMED' | 'REJECTED' | 'CANCELLED';
+
+export interface StorageBookingRequest {
+  id: string; // KS-STOR-YYYY-XXXXX
+  warehouseId: string;
+  warehouseCode?: string;
+  warehouseName: string;
+  warehouseType: string;
+  district: string;
+  farmerId: string;
+  farmerName: string;
+  farmerPhone: string;
+  crop: string;
+  quantityQuintals: number;
+  depositDate: string;
+  holdingDaysEstimated: number;
+  monthlyTariffPerQtl: number;
+  totalEstimatedRent: number;
+  eligiblePledgeLoanAmount: number;
+  status: StorageRequestStatus;
+  statusNotes: string;
+  sourceProvenance: {
+    source: 'MSWC' | 'WDRA';
+    sourceUpdatedAt: string;
+    syncedAt: string;
+  };
+  createdAt: string;
+  updatedAt: string;
 }
 
 export type VehicleType = 'MINI_PICKUP' | 'PICKUP' | 'SMALL_TRUCK' | 'LARGE_TRUCK';

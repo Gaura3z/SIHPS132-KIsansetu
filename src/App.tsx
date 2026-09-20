@@ -1,5 +1,6 @@
 import React from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext.js';
+import { LanguageProvider } from './context/LanguageContext.js';
 import { TopBar } from './components/layout/TopBar.js';
 import { Sidebar } from './components/layout/Sidebar.js';
 import { MobileNav } from './components/layout/MobileNav.js';
@@ -19,6 +20,7 @@ import { FpoDashboard } from './components/fpo/FpoDashboard.js';
 import { BuyerDashboard } from './components/buyer/BuyerDashboard.js';
 import { AdminDashboard } from './components/admin/AdminDashboard.js';
 import { LogisticsDashboard } from './components/logistics/LogisticsDashboard.js';
+import { DisputeGrievanceView } from './components/grievance/DisputeGrievanceView.js';
 
 const MainLayout: React.FC = () => {
   const { role, activeTab, isAssistantOpen, setIsAssistantOpen, setActiveTab } = useAuth();
@@ -29,23 +31,29 @@ const MainLayout: React.FC = () => {
       if (activeTab === 'market') return <MarketIntelligence />;
       if (activeTab === 'recommendations' || activeTab === 'net-realisation') return <NetRealisationMatrix />;
       if (activeTab === 'transport') return <FreightCalculatorView />;
+      if (activeTab === 'storage') return <ScientificStorageView />;
+      if (activeTab === 'deals') return <DealsTrackerView />;
+      if (activeTab === 'grievance') return <DisputeGrievanceView />;
       return <FpoDashboard />;
     }
 
     if (role === 'BUYER') {
       if (activeTab === 'market') return <MarketIntelligence />;
       if (activeTab === 'deals') return <DealsTrackerView />;
+      if (activeTab === 'grievance') return <DisputeGrievanceView />;
       return <BuyerDashboard />;
     }
 
     if (role === 'LOGISTICS') {
       if (activeTab === 'transport') return <FreightCalculatorView />;
+      if (activeTab === 'grievance') return <DisputeGrievanceView />;
       return <LogisticsDashboard />;
     }
 
     if (role === 'ADMIN') {
       if (activeTab === 'market') return <MarketIntelligence />;
       if (activeTab === 'deals') return <DealsTrackerView />;
+      if (activeTab === 'grievance') return <DisputeGrievanceView />;
       return <AdminDashboard />;
     }
 
@@ -64,6 +72,8 @@ const MainLayout: React.FC = () => {
         return <OffersView />;
       case 'deals':
         return <DealsTrackerView />;
+      case 'grievance':
+        return <DisputeGrievanceView />;
       case 'transport':
         return <FreightCalculatorView />;
       case 'storage':
@@ -106,8 +116,10 @@ const MainLayout: React.FC = () => {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <MainLayout />
-    </AuthProvider>
+    <LanguageProvider>
+      <AuthProvider>
+        <MainLayout />
+      </AuthProvider>
+    </LanguageProvider>
   );
 }

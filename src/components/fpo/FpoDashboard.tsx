@@ -8,18 +8,25 @@ import {
   ArrowRight,
   ShieldCheck,
   CheckCircle2,
-  DollarSign
+  DollarSign,
+  FileCheck2,
+  Sparkles,
+  Truck,
+  Check,
 } from 'lucide-react';
 import { fetchProduceLots, fetchBuyerDemands } from '../../services/api.js';
 import { BuyerDemand, ProduceLot } from '../../types.js';
 import { StatCard } from '../common/StatCard.js';
 import { Badge } from '../common/Badge.js';
+import { useLanguage } from '../../context/LanguageContext.js';
 
 export const FpoDashboard: React.FC = () => {
+  const { language, formatNumber } = useLanguage();
   const [lots, setLots] = useState<ProduceLot[]>([]);
   const [demands, setDemands] = useState<BuyerDemand[]>([]);
   const [pooledLots, setPooledLots] = useState<string[]>([]);
   const [poolSuccess, setPoolSuccess] = useState<string | null>(null);
+  const [activeFpoTab, setActiveFpoTab] = useState<'POOLING' | 'BUYER_CONTRACTS'>('POOLING');
 
   useEffect(() => {
     Promise.all([fetchProduceLots(), fetchBuyerDemands()])
@@ -38,12 +45,19 @@ export const FpoDashboard: React.FC = () => {
     );
   };
 
+  const selectedTotalQtl = lots
+    .filter((l) => pooledLots.includes(l.id))
+    .reduce((acc, l) => acc + l.quantityQuintals, 0);
+
   const handleCreateCollectiveBatch = () => {
     if (pooledLots.length === 0) return;
+    const batchId = `SFPC-EXP-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`;
     setPoolSuccess(
-      `Successfully pooled ${pooledLots.length} member farmer lots into Collective Export Batch #SFPC-EXP-2026-09!`
+      language === 'mr'
+        ? `निवडलेले ${pooledLots.length} शेतकरी लॉट (${selectedTotalQtl} क्विंटल) एकत्रित निर्यात गट ${batchId} मध्ये यशस्वीरीत्या जोडले गेले!`
+        : `Successfully pooled ${pooledLots.length} member farmer lots (${selectedTotalQtl} Qtl) into Collective Contract Batch #${batchId}!`
     );
-    setTimeout(() => setPoolSuccess(null), 4000);
+    setTimeout(() => setPoolSuccess(null), 5000);
   };
 
   return (
@@ -56,23 +70,31 @@ export const FpoDashboard: React.FC = () => {
               <span className="bg-indigo-700/60 border border-indigo-400/30 text-indigo-100 text-xs font-semibold px-2.5 py-0.5 rounded-full">
                 SFAC Registered FPC #MH-FPC-00912
               </span>
-              <span className="text-xs text-indigo-200">1,240 Smallholder Members</span>
+              <span className="text-xs text-indigo-200">
+                {language === 'mr' ? '१,२४० सभासद शेतकरी' : '1,240 Smallholder Members'}
+              </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold font-serif">
-              Sahyadri Farmer Producer Co. Aggregation Portal
+              {language === 'mr' ? 'सह्याद्री फार्मर प्रोड्युसर कंपनी एकत्रिकरण केंद्र' : 'Sahyadri Farmer Producer Co. Aggregation Portal'}
             </h1>
             <p className="text-xs sm:text-sm text-indigo-200 mt-1 max-w-2xl">
-              Consolidate smallholder member lots into standardized truckload batches for institutional buyers and export tenders.
+              {language === 'mr'
+                ? 'अल्पभूधारक शेतकऱ्यांचा शेतमाल एकत्र करून संस्थात्मक खरेदीदार व निर्यातदारांसाठी मोठ्या प्रमाणावर पुरवठा करार करा.'
+                : 'Consolidate smallholder member lots into standardized truckload batches for institutional buyers and export tenders.'}
             </p>
           </div>
 
           <button
             onClick={handleCreateCollectiveBatch}
             disabled={pooledLots.length === 0}
-            className="px-5 py-2.5 rounded-xl bg-white text-indigo-900 disabled:opacity-40 hover:bg-indigo-50 text-xs font-bold transition-all shadow-sm flex items-center gap-2 shrink-0"
+            className="px-5 py-2.5 rounded-xl bg-white text-indigo-900 disabled:opacity-40 hover:bg-indigo-50 text-xs font-bold transition-all shadow-sm flex items-center gap-2 shrink-0 cursor-pointer"
           >
             <Layers className="w-4 h-4 text-indigo-700" />
-            <span>Pool Selected Lots ({pooledLots.length})</span>
+            <span>
+              {language === 'mr'
+                ? `निवडलेले लॉट एकत्र करा (${pooledLots.length})`
+                : `Pool Selected Lots (${pooledLots.length})`}
+            </span>
           </button>
         </div>
       </div>
@@ -87,96 +109,180 @@ export const FpoDashboard: React.FC = () => {
       {/* Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <StatCard
-          label="Total Member Lots Available"
-          value={`${lots.length} Lots`}
-          subvalue={`${totalAggregatedQtl} Quintals`}
+          label={language === 'mr' ? 'उपलब्ध सभासद शेतमाल' : 'Total Member Lots Available'}
+          value={`${formatNumber(lots.length)} ${language === 'mr' ? 'लॉट' : 'Lots'}`}
+          subvalue={`${formatNumber(totalAggregatedQtl)} ${language === 'mr' ? 'क्विंटल' : 'Quintals'}`}
           icon={PackageCheck}
-          badgeText="Ready to Pool"
+          badgeText={language === 'mr' ? 'एकत्रिकरणासाठी तयार' : 'Ready to Pool'}
           badgeVariant="emerald"
         />
         <StatCard
-          label="Active Institutional Demands"
-          value={`${demands.length} Bulk Buyers`}
-          subvalue="Processors & Exporters"
+          label={language === 'mr' ? 'सक्रिय संस्थात्मक खरेदीदार' : 'Active Institutional Demands'}
+          value={`${formatNumber(demands.length)} ${language === 'mr' ? 'खरेदीदार' : 'Bulk Buyers'}`}
+          subvalue={language === 'mr' ? 'प्रक्रिया उद्योग व निर्यातदार' : 'Processors & Exporters'}
           icon={Building2}
-          badgeText="Immediate Dispatch"
+          badgeText={language === 'mr' ? 'थेट मागणी' : 'Immediate Dispatch'}
           badgeVariant="blue"
         />
         <StatCard
-          label="FPO Bargaining Premium"
+          label={language === 'mr' ? 'FPO एकत्रित सौदा प्रीमियम' : 'FPO Bargaining Premium'}
           value="+₹180/Qtl"
-          subvalue="Over individual mandi sale"
+          subvalue={language === 'mr' ? 'वैयक्तिक बाजारभावापेक्षा अधिक' : 'Over individual mandi sale'}
           icon={TrendingUp}
-          badgeText="Collective Power"
+          badgeText={language === 'mr' ? 'सामूहिक ताकद' : 'Collective Power'}
           badgeVariant="amber"
         />
       </div>
 
-      {/* Member Lots Table */}
-      <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs space-y-4">
-        <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-          <div>
+      {/* Navigation Sub-Tabs */}
+      <div className="flex border-b border-slate-200 gap-4">
+        <button
+          onClick={() => setActiveFpoTab('POOLING')}
+          className={`pb-3 text-xs font-bold border-b-2 cursor-pointer transition-colors ${
+            activeFpoTab === 'POOLING'
+              ? 'border-indigo-600 text-indigo-700'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          {language === 'mr' ? '१. शेतकरी लॉट एकत्रिकरण' : '1. Member Smallholder Lot Pooling'}
+        </button>
+        <button
+          onClick={() => setActiveFpoTab('BUYER_CONTRACTS')}
+          className={`pb-3 text-xs font-bold border-b-2 cursor-pointer transition-colors ${
+            activeFpoTab === 'BUYER_CONTRACTS'
+              ? 'border-indigo-600 text-indigo-700'
+              : 'border-transparent text-slate-500 hover:text-slate-800'
+          }`}
+        >
+          {language === 'mr' ? '२. संस्थात्मक खरेदीदार करार' : '2. Institutional Demand Contracts'}
+        </button>
+      </div>
+
+      {activeFpoTab === 'POOLING' ? (
+        /* Member Lots Table */
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs space-y-4">
+          <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+            <div>
+              <h3 className="font-bold text-base text-slate-900 font-serif">
+                {language === 'mr'
+                  ? 'एकत्रिकरणासाठी उपलब्ध सभासद शेतमाल (Member Lots)'
+                  : 'Member Smallholder Lots Available for Aggregation'}
+              </h3>
+              <p className="text-xs text-slate-500">
+                {language === 'mr'
+                  ? 'सामूहिक पुरवठा करारासाठी शेतमाल निवडा.'
+                  : 'Select lots to pool into collective supply contracts.'}
+              </p>
+            </div>
+            <span className="text-xs font-semibold text-slate-600">
+              {formatNumber(pooledLots.length)} {language === 'mr' ? 'लॉट निवडले' : 'Lots Selected'}{' '}
+              ({formatNumber(selectedTotalQtl)} {language === 'mr' ? 'क्विंटल' : 'Qtl'})
+            </span>
+          </div>
+
+          <div className="space-y-3">
+            {lots.map((lot) => {
+              const isSelected = pooledLots.includes(lot.id);
+              return (
+                <div
+                  key={lot.id}
+                  onClick={() => togglePoolLot(lot.id)}
+                  className={`p-4 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-4 ${
+                    isSelected
+                      ? 'bg-indigo-50/70 border-indigo-400 ring-2 ring-indigo-600/20'
+                      : 'bg-white border-slate-200/80 hover:border-slate-300'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <input
+                      type="checkbox"
+                      checked={isSelected}
+                      onChange={() => {}}
+                      className="w-4 h-4 text-indigo-600 rounded border-slate-300 pointer-events-none"
+                    />
+                    <div>
+                      <div className="flex items-center gap-2">
+                        <span className="font-bold text-sm text-slate-900">{lot.crop}</span>
+                        <Badge variant="emerald" size="sm">
+                          {lot.grade}
+                        </Badge>
+                        <span className="text-xs text-slate-600 font-medium">
+                          {language === 'mr' ? 'शेतकरी:' : 'Farmer:'} {lot.farmerName}
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-500 mt-0.5">
+                        {lot.variety} • {lot.village}, {lot.district} • {language === 'mr' ? 'ओलावा:' : 'Moisture:'} {lot.moisturePercentage}%
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="text-right shrink-0">
+                    <div className="text-sm font-bold text-slate-900">
+                      {formatNumber(lot.quantityQuintals)} {language === 'mr' ? 'क्विंटल' : 'Quintals'}
+                    </div>
+                    <div className="text-xs text-emerald-700 font-semibold">
+                      ₹{formatNumber(lot.expectedPricePerQtl)}/{language === 'mr' ? 'क्विंटल' : 'Qtl'}
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ) : (
+        /* Buyer Demand Contracts */
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs space-y-4">
+          <div className="pb-3 border-b border-slate-100">
             <h3 className="font-bold text-base text-slate-900 font-serif">
-              Member Smallholder Lots Available for Aggregation
+              {language === 'mr'
+                ? 'सक्रिय संस्थात्मक खरेदीदार मागणी (Active Demand Tenders)'
+                : 'Active Institutional Demand Tenders'}
             </h3>
             <p className="text-xs text-slate-500">
-              Select lots to pool into collective supply contracts.
+              {language === 'mr'
+                ? 'एफपीओ सामूहिक पुरवठ्यासाठी सत्यापित कॉर्पोरेट खरेदीदार व प्रक्रिया उद्योग.'
+                : 'Verified corporate food processors and exporters sourcing full truckload volumes from FPOs.'}
             </p>
           </div>
-          <span className="text-xs font-semibold text-slate-600">
-            {pooledLots.length} Lots Selected
-          </span>
-        </div>
 
-        <div className="space-y-3">
-          {lots.map((lot) => {
-            const isSelected = pooledLots.includes(lot.id);
-            return (
+          <div className="space-y-3">
+            {demands.map((demand) => (
               <div
-                key={lot.id}
-                onClick={() => togglePoolLot(lot.id)}
-                className={`p-4 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-4 ${
-                  isSelected
-                    ? 'bg-indigo-50/70 border-indigo-400 ring-2 ring-indigo-600/20'
-                    : 'bg-white border-slate-200/80 hover:border-slate-300'
-                }`}
+                key={demand.id}
+                className="p-4 rounded-xl border border-slate-200/80 bg-white hover:border-slate-300 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
               >
-                <div className="flex items-center gap-3">
-                  <input
-                    type="checkbox"
-                    checked={isSelected}
-                    onChange={() => {}}
-                    className="w-4 h-4 text-indigo-600 rounded border-slate-300 pointer-events-none"
-                  />
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-sm text-slate-900">{lot.crop}</span>
-                      <Badge variant="emerald" size="sm">
-                        {lot.grade}
-                      </Badge>
-                      <span className="text-xs text-slate-600 font-medium">
-                        Farmer: {lot.farmerName}
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-500 mt-0.5">
-                      {lot.variety} • {lot.village}, {lot.district} • Moisture: {lot.moisturePercentage}%
-                    </p>
+                <div>
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-sm text-slate-900">{demand.buyerName}</span>
+                    <Badge variant="blue" size="sm">
+                      {demand.buyerType}
+                    </Badge>
+                    <span className="text-[10px] text-slate-500 font-mono">
+                      GST: {demand.verifiedGst}
+                    </span>
                   </div>
+                  <p className="text-xs text-slate-600 mt-1">
+                    {language === 'mr' ? 'मागणी:' : 'Looking for:'} <strong>{demand.crop}</strong> ({demand.variety}) • {language === 'mr' ? 'किमान प्रत:' : 'Min Grade:'} {demand.minGrade}
+                  </p>
+                  <p className="text-xs text-slate-500">
+                    {language === 'mr' ? 'स्थान:' : 'Delivery Location:'} {demand.deliveryLocation?.name || 'Navi Mumbai Hub'}
+                  </p>
                 </div>
 
                 <div className="text-right shrink-0">
                   <div className="text-sm font-bold text-slate-900">
-                    {lot.quantityQuintals} Quintals
+                    {formatNumber(demand.quantityRequiredQuintals)} {language === 'mr' ? 'क्विंटल आवश्यकता' : 'Qtl Required'}
                   </div>
-                  <div className="text-xs text-emerald-700 font-semibold">
-                    ₹{lot.expectedPricePerQtl}/Qtl base
+                  <div className="text-xs text-emerald-700 font-bold">
+                    ₹{formatNumber(demand.targetPricePerQtl)}/{language === 'mr' ? 'क्विंटल लक्ष्य भाव' : 'Qtl Target'}
                   </div>
                 </div>
               </div>
-            );
-          })}
+            ))}
+          </div>
         </div>
-      </div>
+      )}
     </div>
   );
 };
+

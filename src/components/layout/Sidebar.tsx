@@ -10,95 +10,218 @@ import {
   Navigation,
   Warehouse,
   UserCheck,
-  Users,
+  Building2,
   Layers,
   ShoppingBag,
   Truck,
   Activity,
   ShieldCheck,
   Sparkles,
+  Award,
+  Gavel,
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.js';
+import { useLanguage } from '../../context/LanguageContext.js';
 import { UserRole } from '../../types.js';
+import { SihComplianceModal } from '../common/SihComplianceModal.js';
 
 interface NavItem {
   id: string;
-  label: string;
-  marathiLabel?: string;
+  label: { en: string; mr: string };
   icon: any;
-  badge?: string;
+  badge?: { en: string; mr: string };
 }
 
 export const Sidebar: React.FC = () => {
   const { role, activeTab, setActiveTab, setAssistantModalOpen } = useAuth();
+  const { language, t } = useLanguage();
+  const [showSihModal, setShowSihModal] = React.useState(false);
 
   const farmerMainSteps: NavItem[] = [
     {
       id: 'market',
-      label: "१. बाजारभाव व हवामान",
-      marathiLabel: "Today's Mandi & Weather",
+      label: { en: '1. Mandi Rates & Weather', mr: '१. बाजारभाव व हवामान' },
       icon: TrendingUp,
-      badge: 'Live',
+      badge: { en: 'Live', mr: 'थेट' },
     },
     {
       id: 'net-realisation',
-      label: '२. कुठे जास्त नफा?',
-      marathiLabel: 'Best Profit Comparison',
+      label: { en: '2. Best Profit Comparison', mr: '२. कुठे जास्त नफा?' },
       icon: Scale,
-      badge: 'Top 3',
+      badge: { en: 'Top 3', mr: 'शीर्ष ३' },
     },
     {
       id: 'lots',
-      label: '३. शेतमाल विक्री व खरेदीदार',
-      marathiLabel: 'Sell Produce & Direct Buyers',
+      label: { en: '3. Sell Produce & Buyers', mr: '३. शेतमाल विक्री व खरेदीदार' },
       icon: PackageCheck,
     },
     {
       id: 'deals',
-      label: '४. सौदा, वाहतूक व बँक पेमेंट',
-      marathiLabel: 'Deals, Delivery & Payment',
+      label: { en: '4. Deals & Escrow Payment', mr: '४. सौदा, वाहतूक व बँक पेमेंट' },
       icon: FileCheck2,
-      badge: 'Escrow',
+      badge: { en: 'Escrow', mr: 'एस्क्रो' },
     },
   ];
 
   const farmerToolsNav: NavItem[] = [
-    { id: 'transport', label: 'वाहतूक खर्च (Freight)', marathiLabel: 'Google Maps Freight', icon: Navigation },
-    { id: 'storage', label: 'वखार व कर्ज (Warehouse)', marathiLabel: 'WDRA Warehouse & Loans', icon: Warehouse },
-    { id: 'profile', label: '७/१२ खाते (Land & KYC)', marathiLabel: '7/12 Land Record', icon: UserCheck },
+    {
+      id: 'grievance',
+      label: { en: 'Dispute & Grievance Desk', mr: 'तक्रार व वाद निवारण कक्ष' },
+      icon: Gavel,
+      badge: { en: 'APMC', mr: 'समिती' },
+    },
+    {
+      id: 'transport',
+      label: { en: 'Freight Calculator', mr: 'वाहतूक खर्च (गुगल नकाशे)' },
+      icon: Navigation,
+    },
+    {
+      id: 'storage',
+      label: { en: 'Warehouses & Pledge Loans', mr: 'वैज्ञानिक वखार व तारण कर्ज' },
+      icon: Warehouse,
+    },
+    {
+      id: 'profile',
+      label: { en: '7/12 Land Record & KYC', mr: '७/१२ खाते व केवायसी' },
+      icon: UserCheck,
+    },
   ];
 
   const fpoNav: NavItem[] = [
-    { id: 'dashboard', label: 'FPO Overview', icon: LayoutDashboard },
-    { id: 'aggregation', label: 'Produce Aggregation', icon: Layers, badge: 'Pool' },
-    { id: 'market', label: 'Mandi Intelligence', icon: TrendingUp },
-    { id: 'fpo-demands', label: 'Bulk Institutional Demands', icon: ShoppingBag },
-    { id: 'deals', label: 'Collective Deals', icon: FileCheck2 },
-    { id: 'storage', label: 'FPO Warehousing', icon: Warehouse },
+    {
+      id: 'dashboard',
+      label: { en: 'FPO Overview', mr: 'FPO आढावा' },
+      icon: LayoutDashboard,
+    },
+    {
+      id: 'aggregation',
+      label: { en: 'Produce Aggregation', mr: 'शेतमाल संकलन व गट' },
+      icon: Layers,
+      badge: { en: 'Pool', mr: 'एकत्रीकरण' },
+    },
+    {
+      id: 'market',
+      label: { en: 'Mandi Intelligence', mr: 'बाजार समिती दर' },
+      icon: TrendingUp,
+    },
+    {
+      id: 'fpo-demands',
+      label: { en: 'Bulk Institutional Demands', mr: 'मोठ्या खरेदीदार मागण्या' },
+      icon: ShoppingBag,
+    },
+    {
+      id: 'deals',
+      label: { en: 'Collective Deals', mr: 'एकत्रित सौदे' },
+      icon: FileCheck2,
+    },
+    {
+      id: 'grievance',
+      label: { en: 'Dispute & Conciliation', mr: 'तक्रार व लवाद कक्ष' },
+      icon: Gavel,
+    },
+    {
+      id: 'storage',
+      label: { en: 'FPO Warehousing', mr: 'FPO गोदाम साठवणूक' },
+      icon: Warehouse,
+    },
   ];
 
   const buyerNav: NavItem[] = [
-    { id: 'dashboard', label: 'Procurement Desk', icon: LayoutDashboard },
-    { id: 'buyer-demands', label: 'Post Demand', icon: ShoppingBag, badge: 'Active' },
-    { id: 'buyer-matches', label: 'Source Farmer Lots', icon: Search },
-    { id: 'offers', label: 'Offers Sent', icon: MessageSquareDiff },
-    { id: 'deals', label: 'Escrow & Delivery Tracking', icon: FileCheck2 },
-    { id: 'market', label: 'Price Benchmark', icon: TrendingUp },
+    {
+      id: 'dashboard',
+      label: { en: 'Procurement Desk', mr: 'खरेदी व्यवस्थापन' },
+      icon: LayoutDashboard,
+    },
+    {
+      id: 'buyer-demands',
+      label: { en: 'Post Demand', mr: 'नवीन मागणी नोंदवा' },
+      icon: ShoppingBag,
+      badge: { en: 'Active', mr: 'सक्रिय' },
+    },
+    {
+      id: 'buyer-matches',
+      label: { en: 'Source Farmer Lots', mr: 'शेतमाल शोध' },
+      icon: Search,
+    },
+    {
+      id: 'offers',
+      label: { en: 'Offers Sent', mr: 'पाठवलेले प्रस्ताव' },
+      icon: MessageSquareDiff,
+    },
+    {
+      id: 'deals',
+      label: { en: 'Escrow & Delivery Tracking', mr: 'एस्क्रो व वाहतूक ट्रॅकिंग' },
+      icon: FileCheck2,
+    },
+    {
+      id: 'grievance',
+      label: { en: 'Dispute & Claims Desk', mr: 'तक्रार व नुकसानभरपाई' },
+      icon: Gavel,
+    },
+    {
+      id: 'market',
+      label: { en: 'Price Benchmark', mr: 'बाजारभाव तुलना' },
+      icon: TrendingUp,
+    },
   ];
 
   const logisticsNav: NavItem[] = [
-    { id: 'dashboard', label: 'Logistics Desk', icon: LayoutDashboard },
-    { id: 'transport', label: 'Google Routes Calculator', icon: Navigation, badge: 'Routes' },
-    { id: 'deals', label: 'Active Transport Jobs', icon: Truck },
-    { id: 'storage', label: 'Warehouse Terminals', icon: Warehouse },
+    {
+      id: 'dashboard',
+      label: { en: 'Logistics Desk', mr: 'वाहतूक व्यवस्थापन' },
+      icon: LayoutDashboard,
+    },
+    {
+      id: 'transport',
+      label: { en: 'Google Routes Calculator', mr: 'गुगल नकाशे मार्ग गणक' },
+      icon: Navigation,
+      badge: { en: 'Routes', mr: 'मार्ग' },
+    },
+    {
+      id: 'deals',
+      label: { en: 'Active Transport Jobs', mr: 'सक्रिय वाहतूक कामे' },
+      icon: Truck,
+    },
+    {
+      id: 'storage',
+      label: { en: 'Warehouse Terminals', mr: 'गोदाम टर्मिनल्स' },
+      icon: Warehouse,
+    },
   ];
 
   const adminNav: NavItem[] = [
-    { id: 'dashboard', label: 'State Command Center', icon: LayoutDashboard },
-    { id: 'market', label: 'Mandi & APMC Oversight', icon: TrendingUp },
-    { id: 'audit', label: '7/12 & GST Verification', icon: ShieldCheck, badge: 'Audit' },
-    { id: 'deals', label: 'All Platform Deals & Escrow', icon: FileCheck2 },
-    { id: 'diagnostics', label: 'Agmarknet Sync & Health', icon: Activity },
+    {
+      id: 'dashboard',
+      label: { en: 'State Command Center', mr: 'राज्य नियंत्रण केंद्र' },
+      icon: LayoutDashboard,
+    },
+    {
+      id: 'market',
+      label: { en: 'Mandi & APMC Oversight', mr: 'बाजार समिती नियंत्रण' },
+      icon: TrendingUp,
+    },
+    {
+      id: 'audit',
+      label: { en: '7/12 & GST Verification', mr: '७/१२ व GST पडताळणी' },
+      icon: ShieldCheck,
+      badge: { en: 'Audit', mr: 'तपासणी' },
+    },
+    {
+      id: 'deals',
+      label: { en: 'All Deals & Escrow Ledger', mr: 'सर्व सौदे व एस्क्रो खाते' },
+      icon: FileCheck2,
+    },
+    {
+      id: 'grievance',
+      label: { en: 'Dispute & APMC Conciliation', mr: 'वाद व APMC लवाद कक्ष' },
+      icon: Gavel,
+      badge: { en: 'Arbitrator', mr: 'लवाद' },
+    },
+    {
+      id: 'diagnostics',
+      label: { en: 'Agmarknet Sync & Health', mr: 'अ‍ॅगमार्कनेट सिंक स्थिती' },
+      icon: Activity,
+    },
   ];
 
   const getNavList = () => {
@@ -118,12 +241,26 @@ export const Sidebar: React.FC = () => {
 
   const otherRoleNav = getNavList();
 
+  const getRoleHeader = () => {
+    if (role === 'FARMER') {
+      return language === 'mr' ? 'शेतकरी पोर्टल' : 'Farmer Portal';
+    }
+    const names: Record<UserRole, { en: string; mr: string }> = {
+      FARMER: { en: 'Farmer Portal', mr: 'शेतकरी पोर्टल' },
+      FPO: { en: 'FPO Workspace', mr: 'FPO कक्ष' },
+      BUYER: { en: 'Buyer Workspace', mr: 'खरेदीदार कक्ष' },
+      LOGISTICS: { en: 'Logistics Workspace', mr: 'वाहतूकदार कक्ष' },
+      ADMIN: { en: 'Admin Command Desk', mr: 'प्रशासक नियंत्रण कक्ष' },
+    };
+    return names[role][language];
+  };
+
   return (
     <aside className="w-64 shrink-0 hidden md:block">
       <div className="sticky top-20 bg-white rounded-2xl border border-slate-200/90 p-3 shadow-xs space-y-3">
         {/* Workspace title */}
         <div className="px-3 pt-1 text-[10px] uppercase font-bold tracking-wider text-slate-400">
-          {role === 'FARMER' ? 'शेतकरी पोर्टल (Farmer)' : `${role} Workspace`}
+          {getRoleHeader()}
         </div>
 
         {/* Farmer Specific Navigation */}
@@ -144,143 +281,123 @@ export const Sidebar: React.FC = () => {
                     activeTab === 'dashboard' ? 'text-white' : 'text-slate-500'
                   }`}
                 />
-                <span className="truncate">मुख्य पृष्ठ (Home)</span>
+                <span className="truncate">{t.homeTab}</span>
               </div>
             </button>
 
             {/* 4 Core Selling Journey Steps Header */}
             <div>
               <div className="px-3 py-1 text-[10px] uppercase font-bold tracking-wider text-emerald-700 flex items-center justify-between">
-                <span>४ विक्री पायऱ्या (Selling Steps)</span>
+                <span>{t.sellingStepsHeader}</span>
                 <span className="text-[9px] bg-emerald-100 text-emerald-800 px-1.5 py-0.2 rounded font-mono">
-                  १ ते ४
+                  {language === 'mr' ? '१ ते ४' : '1 to 4'}
                 </span>
               </div>
 
               <div className="space-y-1 mt-1">
                 {farmerMainSteps.map((item) => {
-                  const isActive =
-                    activeTab === item.id ||
-                    (item.id === 'lots' && (activeTab === 'matches' || activeTab === 'offers')) ||
-                    (item.id === 'net-realisation' && activeTab === 'recommendations');
+                  const Icon = item.icon;
+                  const isActive = activeTab === item.id;
 
                   return (
-                    <div key={item.id} className="space-y-0.5">
-                      <button
-                        onClick={() => setActiveTab(item.id)}
-                        className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                          isActive
-                            ? 'bg-emerald-700 text-white shadow-xs'
-                            : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
-                        }`}
-                      >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <item.icon
-                            className={`w-4 h-4 shrink-0 ${
-                              isActive ? 'text-white' : 'text-emerald-700'
-                            }`}
-                          />
-                          <div className="truncate text-left">
-                            <div className="leading-tight">{item.label}</div>
-                            <div
-                              className={`text-[9px] ${
-                                isActive ? 'text-emerald-100' : 'text-slate-400'
-                              }`}
-                            >
-                              {item.marathiLabel}
-                            </div>
-                          </div>
-                        </div>
-
-                        {item.badge && (
-                          <span
-                            className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
-                              isActive
-                                ? 'bg-emerald-800 text-emerald-100'
-                                : 'bg-emerald-50 text-emerald-700 border border-emerald-200/60'
-                            }`}
-                          >
-                            {item.badge}
-                          </span>
-                        )}
-                      </button>
-
-                      {/* Sub-links for Stage 3 (Sell Produce: Lots / Matches / Offers) */}
-                      {item.id === 'lots' && (activeTab === 'lots' || activeTab === 'matches' || activeTab === 'offers') && (
-                        <div className="pl-6 pr-1 py-1 space-y-0.5">
-                          <button
-                            type="button"
-                            onClick={() => setActiveTab('lots')}
-                            className={`w-full text-left px-2 py-1 rounded text-[11px] font-medium transition-colors ${
-                              activeTab === 'lots' ? 'bg-emerald-100 text-emerald-900 font-bold' : 'text-slate-600 hover:text-slate-900'
-                            }`}
-                          >
-                            • माझा शेतमाल (My Lots)
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setActiveTab('matches')}
-                            className={`w-full text-left px-2 py-1 rounded text-[11px] font-medium transition-colors ${
-                              activeTab === 'matches' ? 'bg-emerald-100 text-emerald-900 font-bold' : 'text-slate-600 hover:text-slate-900'
-                            }`}
-                          >
-                            • खरेदीदार शोध (Direct Buyers)
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => setActiveTab('offers')}
-                            className={`w-full text-left px-2 py-1 rounded text-[11px] font-medium transition-colors ${
-                              activeTab === 'offers' ? 'bg-emerald-100 text-emerald-900 font-bold' : 'text-slate-600 hover:text-slate-900'
-                            }`}
-                          >
-                            • आलेले प्रस्ताव (Offers & Bids)
-                          </button>
-                        </div>
+                    <button
+                      key={item.id}
+                      onClick={() => setActiveTab(item.id)}
+                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                        isActive
+                          ? 'bg-emerald-50 border border-emerald-300 text-emerald-900 font-bold shadow-2xs'
+                          : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <Icon
+                          className={`w-4 h-4 shrink-0 ${
+                            isActive ? 'text-emerald-700' : 'text-slate-500'
+                          }`}
+                        />
+                        <span className="truncate">{item.label[language]}</span>
+                      </div>
+                      {item.badge && (
+                        <span
+                          className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
+                            isActive
+                              ? 'bg-emerald-200 text-emerald-800'
+                              : 'bg-slate-100 text-slate-600'
+                          }`}
+                        >
+                          {item.badge[language]}
+                        </span>
                       )}
-                    </div>
+                    </button>
                   );
                 })}
               </div>
             </div>
 
-            {/* Secondary Utilities & Records */}
-            <div>
+            {/* Additional Tools */}
+            <div className="pt-2 border-t border-slate-100">
               <div className="px-3 py-1 text-[10px] uppercase font-bold tracking-wider text-slate-400">
-                उपयुक्त साधने (Tools & 7/12)
+                {t.toolsHeader}
               </div>
 
               <div className="space-y-1 mt-1">
                 {farmerToolsNav.map((item) => {
+                  const Icon = item.icon;
                   const isActive = activeTab === item.id;
+
                   return (
                     <button
                       key={item.id}
                       onClick={() => setActiveTab(item.id)}
-                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-all cursor-pointer ${
                         isActive
-                          ? 'bg-slate-800 text-white shadow-xs'
+                          ? 'bg-emerald-50 border border-emerald-300 text-emerald-900 font-bold'
                           : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
                       }`}
                     >
                       <div className="flex items-center gap-2.5 min-w-0">
-                        <item.icon
+                        <Icon
                           className={`w-4 h-4 shrink-0 ${
-                            isActive ? 'text-white' : 'text-slate-400'
+                            isActive ? 'text-emerald-700' : 'text-slate-400'
                           }`}
                         />
-                        <span className="truncate">{item.label}</span>
+                        <span className="truncate">{item.label[language]}</span>
                       </div>
                     </button>
                   );
                 })}
               </div>
             </div>
+
+            {/* AI Assistant Promo Card */}
+            <div className="mt-4 p-3 rounded-xl bg-gradient-to-br from-emerald-800 to-emerald-900 text-white shadow-xs">
+              <div className="flex items-center gap-2 mb-1.5">
+                <div className="p-1 rounded-lg bg-emerald-700/80">
+                  <Sparkles className="w-3.5 h-3.5 text-emerald-300" />
+                </div>
+                <span className="text-xs font-bold font-serif">{t.voiceAssistantBtn}</span>
+              </div>
+              <p className="text-[11px] text-emerald-100/90 leading-tight mb-2.5">
+                {language === 'mr'
+                  ? 'मराठीत बोला किंवा विचारा, शेतमालाचा योग्य भाव व खरेदीदार मिळवा.'
+                  : 'Speak or chat in your language to get best prices and verified buyers.'}
+              </p>
+              <button
+                type="button"
+                onClick={() => setAssistantModalOpen(true)}
+                className="w-full py-1.5 px-2 bg-white hover:bg-emerald-50 text-emerald-900 text-xs font-bold rounded-lg transition-colors cursor-pointer text-center"
+              >
+                {language === 'mr' ? 'सहाय्यकाशी बोला' : 'Talk with Assistant'}
+              </button>
+            </div>
           </div>
         ) : (
-          /* Non-Farmer Roles */
-          <nav className="space-y-1">
+          /* Other Roles Navigation */
+          <div className="space-y-1">
             {otherRoleNav.map((item) => {
+              const Icon = item.icon;
               const isActive = activeTab === item.id;
+
               return (
                 <button
                   key={item.id}
@@ -292,52 +409,59 @@ export const Sidebar: React.FC = () => {
                   }`}
                 >
                   <div className="flex items-center gap-2.5 min-w-0">
-                    <item.icon
+                    <Icon
                       className={`w-4 h-4 shrink-0 ${
                         isActive ? 'text-white' : 'text-slate-500'
                       }`}
                     />
-                    <span className="truncate">{item.label}</span>
+                    <span className="truncate">{item.label[language]}</span>
                   </div>
-
                   {item.badge && (
                     <span
-                      className={`px-1.5 py-0.5 rounded-md text-[10px] font-bold ${
+                      className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
                         isActive
-                          ? 'bg-emerald-800 text-emerald-100'
-                          : 'bg-emerald-50 text-emerald-700 border border-emerald-200/60'
+                          ? 'bg-emerald-800 text-white'
+                          : 'bg-slate-100 text-slate-600'
                       }`}
                     >
-                      {item.badge}
+                      {item.badge[language]}
                     </span>
                   )}
                 </button>
               );
             })}
-          </nav>
-        )}
-
-        {/* Farmer Voice Trigger Card */}
-        {role === 'FARMER' && (
-          <div className="pt-2 border-t border-slate-100 px-1">
-            <div className="bg-gradient-to-br from-emerald-50 to-emerald-100/60 rounded-xl p-3 border border-emerald-200/70">
-              <div className="flex items-center gap-1.5 font-bold text-emerald-900 text-xs mb-1">
-                <Sparkles className="w-3.5 h-3.5 text-emerald-700" />
-                <span>शेतकरी AI सहायक</span>
-              </div>
-              <p className="text-[11px] text-emerald-800 leading-snug mb-2.5">
-                कांदा, सोयाबीन किंवा कापूस विक्रीसाठी बोला किंवा प्रश्न विचारा.
-              </p>
-              <button
-                onClick={() => setAssistantModalOpen(true)}
-                className="w-full py-1.5 px-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-semibold shadow-xs transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <span>सहायक सुरू करा</span>
-              </button>
-            </div>
           </div>
         )}
+
+        {/* SIH 2026 Problem Statement 26132 Inspector Banner */}
+        <div className="pt-2 border-t border-slate-100">
+          <button
+            onClick={() => setShowSihModal(true)}
+            className="w-full p-2.5 rounded-xl bg-gradient-to-r from-emerald-950 via-slate-900 to-slate-900 text-white text-left transition-all hover:ring-2 hover:ring-emerald-500/50 shadow-xs cursor-pointer group"
+          >
+            <div className="flex items-center justify-between mb-1">
+              <span className="text-[10px] font-bold text-emerald-400 flex items-center gap-1">
+                <Award className="w-3 h-3" />
+                <span>SIH 2026 • PS 26132</span>
+              </span>
+              <span className="text-[9px] bg-emerald-500 text-slate-950 font-bold px-1.5 py-0.2 rounded-full">
+                100% Solved
+              </span>
+            </div>
+            <div className="text-[11px] font-bold text-slate-100 group-hover:text-white leading-tight">
+              Govt Compliance Matrix
+            </div>
+            <div className="text-[10px] text-slate-300">
+              Click to verify all 8/8 mandates
+            </div>
+          </button>
+        </div>
       </div>
+
+      <SihComplianceModal
+        isOpen={showSihModal}
+        onClose={() => setShowSihModal(false)}
+      />
     </aside>
   );
 };

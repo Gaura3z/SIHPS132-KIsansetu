@@ -22,11 +22,13 @@ import { fetchProduceLots, fetchFarmerMatches, createOffer } from '../../service
 import { MatchResult, ProduceLot } from '../../types.js';
 import { Badge } from '../common/Badge.js';
 import { useAuth } from '../../context/AuthContext.js';
+import { useLanguage } from '../../context/LanguageContext.js';
 import { GoogleRouteModal } from '../common/GoogleRouteModal.js';
 import { getGoogleMapsDirectionsUrl } from '../../utils/googleMapsLoader.js';
 
 export const BuyerDiscoveryView: React.FC = () => {
   const { setActiveTab } = useAuth();
+  const { language, formatNumber } = useLanguage();
   const [lots, setLots] = useState<ProduceLot[]>([]);
   const [selectedLotId, setSelectedLotId] = useState<string>('');
   const [matches, setMatches] = useState<MatchResult[]>([]);
@@ -114,7 +116,11 @@ export const BuyerDiscoveryView: React.FC = () => {
           className="px-3 py-1.5 rounded-lg text-slate-700 hover:bg-white hover:text-slate-900 font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-all"
         >
           <PackageCheck className="w-3.5 h-3.5 text-slate-500" />
-          <span>१. माझा शेतमाल ({lots.length})</span>
+          <span>
+            {language === 'mr'
+              ? `१. माझा शेतमाल (${formatNumber(lots.length)})`
+              : `1. My Harvest Lots (${lots.length})`}
+          </span>
         </button>
 
         <button
@@ -123,7 +129,11 @@ export const BuyerDiscoveryView: React.FC = () => {
           className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-bold text-xs shadow-xs flex items-center gap-1.5 cursor-pointer"
         >
           <Search className="w-3.5 h-3.5 text-white" />
-          <span>२. खरेदीदार शोध ({matches.length})</span>
+          <span>
+            {language === 'mr'
+              ? `२. खरेदीदार शोध (${formatNumber(matches.length)})`
+              : `2. Direct Buyers Search (${matches.length})`}
+          </span>
         </button>
 
         <button
@@ -132,7 +142,9 @@ export const BuyerDiscoveryView: React.FC = () => {
           className="px-3 py-1.5 rounded-lg text-slate-700 hover:bg-white hover:text-slate-900 font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-all"
         >
           <MessageSquareDiff className="w-3.5 h-3.5 text-slate-500" />
-          <span>३. आलेले प्रस्ताव (Offers & Bids)</span>
+          <span>
+            {language === 'mr' ? '३. आलेले प्रस्ताव व बोली' : '3. Incoming Buyer Offers & Bids'}
+          </span>
         </button>
       </div>
 

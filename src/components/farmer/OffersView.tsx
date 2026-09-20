@@ -16,9 +16,11 @@ import { fetchOffers, acceptOffer, rejectOffer } from '../../services/api.js';
 import { DealOffer } from '../../types.js';
 import { Badge } from '../common/Badge.js';
 import { useAuth } from '../../context/AuthContext.js';
+import { useLanguage } from '../../context/LanguageContext.js';
 
 export const OffersView: React.FC = () => {
   const { setActiveTab } = useAuth();
+  const { language, formatNumber } = useLanguage();
   const [offers, setOffers] = useState<DealOffer[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [actionSuccess, setActionSuccess] = useState<string | null>(null);
@@ -90,7 +92,7 @@ export const OffersView: React.FC = () => {
           className="px-3 py-1.5 rounded-lg text-slate-700 hover:bg-white hover:text-slate-900 font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-all"
         >
           <PackageCheck className="w-3.5 h-3.5 text-slate-500" />
-          <span>१. माझा शेतमाल</span>
+          <span>{language === 'mr' ? '१. माझा शेतमाल' : '1. My Harvest Lots'}</span>
         </button>
 
         <button
@@ -99,7 +101,7 @@ export const OffersView: React.FC = () => {
           className="px-3 py-1.5 rounded-lg text-slate-700 hover:bg-white hover:text-slate-900 font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-all"
         >
           <Search className="w-3.5 h-3.5 text-slate-500" />
-          <span>२. खरेदीदार शोध (Direct Buyers)</span>
+          <span>{language === 'mr' ? '२. थेट खरेदीदार शोध' : '2. Direct Buyers Search'}</span>
         </button>
 
         <button
@@ -108,7 +110,11 @@ export const OffersView: React.FC = () => {
           className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-bold text-xs shadow-xs flex items-center gap-1.5 cursor-pointer"
         >
           <MessageSquareDiff className="w-3.5 h-3.5 text-white" />
-          <span>३. आलेले प्रस्ताव ({offers.length})</span>
+          <span>
+            {language === 'mr'
+              ? `३. आलेले प्रस्ताव व बोली (${formatNumber(offers.length)})`
+              : `3. Received Offers & Bids (${offers.length})`}
+          </span>
         </button>
       </div>
 

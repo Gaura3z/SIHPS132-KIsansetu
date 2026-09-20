@@ -3,11 +3,13 @@ import {
   DealOffer,
   DiagnosticsHealth,
   FarmerAssistantExtraction,
+  GrievanceCase,
   MandiObservation,
   MarketTrendAnalysis,
   MspInformation,
   NetRealisationOption,
   ProduceLot,
+  StorageBookingRequest,
   StorageFacility,
   TransactionDeal,
   TransportRouteCalculation,
@@ -152,6 +154,40 @@ export async function fileDealGrievance(dealId: string, reason: string, descript
   return res.json();
 }
 
+export async function fetchGrievances(): Promise<GrievanceCase[]> {
+  const res = await fetch('/api/grievances');
+  if (!res.ok) throw new Error('Failed to fetch grievances');
+  return res.json();
+}
+
+export async function createGrievance(data: Partial<GrievanceCase>): Promise<GrievanceCase> {
+  const res = await fetch('/api/grievances', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) throw new Error('Failed to create grievance');
+  return res.json();
+}
+
+export async function resolveGrievance(
+  id: string,
+  resolutionData: {
+    orderSummary: string;
+    settlementAmountToFarmer: number;
+    settlementRefundToBuyer: number;
+    penaltiesImposed?: string;
+  }
+): Promise<GrievanceCase> {
+  const res = await fetch(`/api/grievances/${id}/resolve`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(resolutionData),
+  });
+  if (!res.ok) throw new Error('Failed to resolve grievance');
+  return res.json();
+}
+
 export async function fetchMandiData(commodity?: string, district?: string, market?: string): Promise<MandiObservation[]> {
   const params = new URLSearchParams();
   if (commodity && commodity !== 'All') params.append('commodity', commodity);
@@ -223,6 +259,56 @@ export async function fetchStorageFacilities(district?: string): Promise<Storage
   if (district) params.append('district', district);
   const res = await fetch(`/api/storage?${params.toString()}`);
   if (!res.ok) throw new Error('Failed to fetch storage facilities');
+  return res.json();
+}
+
+export async function fetchMswcSyncStatus(): Promise<{
+  source: string;
+  sourceUrl: string;
+  sourceUpdatedAt: string;
+  syncedAt: string;
+  syncStatus: string;
+  statusMessage: string;
+  officialTariffReference: string;
+  totalWarehousesTracked: number;
+}> {
+  const res = await fetch('/api/storage/mswc-status');
+  if (!res.ok) throw new Error('Failed to fetch MSWC synchronization status');
+  return res.json();
+}
+
+export async function forceSyncMswcData(): Promise<{ success: boolean; message: string }> {
+  const res = await fetch('/api/storage/sync-now', { method: 'POST' });
+  if (!res.ok) throw new Error('Failed to sync MSWC data');
+  return res.json();
+}
+
+export async function fetchStorageRequests(farmerId?: string): Promise<StorageBookingRequest[]> {
+  const params = new URLSearchParams();
+  if (farmerId) params.append('farmerId', farmerId);
+  const res = await fetch(`/api/storage/requests?${params.toString()}`);
+  if (!res.ok) throw new Error('Failed to fetch storage requests');
+  return res.json();
+}
+
+export async function createStorageRequest(data: {
+  warehouseId: string;
+  crop: string;
+  quantityQuintals: number;
+  depositDate: string;
+  holdingDaysEstimated: number;
+  farmerName?: string;
+  farmerPhone?: string;
+}): Promise<StorageBookingRequest> {
+  const res = await fetch('/api/storage/requests', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) {
+    const errorBody = await res.json().catch(() => ({}));
+    throw new Error(errorBody.error || 'Failed to submit storage space request');
+  }
   return res.json();
 }
 

@@ -37,6 +37,7 @@ import {
 } from '../../types.js';
 import { Badge } from '../common/Badge.js';
 import { useAuth } from '../../context/AuthContext.js';
+import { useLanguage } from '../../context/LanguageContext.js';
 import { GoogleRouteModal } from '../common/GoogleRouteModal.js';
 import { DecisionAssistantPanel } from '../recommendations/DecisionAssistantPanel.js';
 
@@ -59,6 +60,7 @@ const CATEGORY_FILTERS: CategoryFilter[] = [
 
 export const NetRealisationMatrix: React.FC = () => {
   const { setActiveTab, role } = useAuth();
+  const { language, t, formatNumber } = useLanguage();
   const [lots, setLots] = useState<ProduceLot[]>([]);
   const [selectedLotId, setSelectedLotId] = useState<string>('');
   const [options, setOptions] = useState<NetRealisationOption[]>([]);
@@ -1020,13 +1022,17 @@ export const NetRealisationMatrix: React.FC = () => {
         <div className="bg-gradient-to-r from-emerald-800 to-emerald-950 text-white rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
           <div>
             <div className="text-[11px] font-bold text-emerald-300 uppercase tracking-wider mb-1">
-              पायरी २ पूर्ण झाली? (Completed Step 2?)
+              {language === 'mr' ? 'पायरी २ पूर्ण झाली?' : 'Step 2 Completed?'}
             </div>
             <h4 className="text-base font-bold font-serif">
-              आता थेट खरेदीदारांशी सौदा करण्यासाठी शेतमाल जोडा (List Produce & Connect)
+              {language === 'mr'
+                ? 'आता थेट खरेदीदारांशी सौदा करण्यासाठी शेतमाल जोडा'
+                : 'Now List Your Produce to Connect with Direct Buyers'}
             </h4>
             <p className="text-xs text-emerald-100/80 mt-0.5 max-w-2xl">
-              आपल्या पिकाची नोंद करा, प्रमाणित खरेदीदारांकडून थेट बोली मिळवा आणि मध्यस्थांशिवाय नफा सुरक्षित करा.
+              {language === 'mr'
+                ? 'आपल्या पिकाची नोंद करा, प्रमाणित खरेदीदारांकडून थेट बोली मिळवा आणि मध्यस्थांशिवाय नफा सुरक्षित करा.'
+                : 'Register your harvested crop lot, receive algorithmic direct bids from corporate buyers, and lock farmgate contracts.'}
             </p>
           </div>
           <button
@@ -1034,7 +1040,11 @@ export const NetRealisationMatrix: React.FC = () => {
             onClick={() => setActiveTab('lots')}
             className="px-5 py-2.5 rounded-xl bg-white text-emerald-900 hover:bg-emerald-50 text-xs font-bold transition-all shadow-sm flex items-center gap-2 shrink-0 cursor-pointer"
           >
-            <span>पुढील पायरी ३: शेतमाल जोडा व खरेदीदार बघा</span>
+            <span>
+              {language === 'mr'
+                ? 'पुढील पायरी ३: शेतमाल जोडा व खरेदीदार बघा'
+                : 'Proceed to Step 3: List Produce & Buyers'}
+            </span>
             <ArrowRight className="w-4 h-4 text-emerald-700" />
           </button>
         </div>

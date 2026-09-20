@@ -48,6 +48,7 @@ import {
   DATA_GOV_CONFIG,
 } from '../../services/mandiService.js';
 import { useAuth } from '../../context/AuthContext.js';
+import { useLanguage } from '../../context/LanguageContext.js';
 import { fetchDistrictWeather } from '../../services/weatherService.js';
 import { fetchMspData } from '../../services/api.js';
 import { MandiObservation, MarketTrendAnalysis, MspInformation, ProduceCrop, WeatherCondition } from '../../types.js';
@@ -58,6 +59,7 @@ import { getApmcCoordinates, getGoogleMapsDirectionsUrl } from '../../utils/goog
 
 export const MarketIntelligence: React.FC = () => {
   const { currentDistrict, changeDistrict, role, setActiveTab } = useAuth();
+  const { language, t, formatNumber } = useLanguage();
   const [mandiList, setMandiList] = useState<MandiObservation[]>([]);
   const [selectedCommodity, setSelectedCommodity] = useState<string>('Onion');
   const [selectedDistrict, setSelectedDistrict] = useState<string>('All');
@@ -1166,13 +1168,17 @@ export const MarketIntelligence: React.FC = () => {
         <div className="bg-gradient-to-r from-emerald-800 to-emerald-950 text-white rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
           <div>
             <div className="text-[11px] font-bold text-emerald-300 uppercase tracking-wider mb-1">
-              पायरी १ पूर्ण झाली? (Completed Step 1?)
+              {language === 'mr' ? 'पायरी १ पूर्ण झाली?' : 'Step 1 Completed?'}
             </div>
             <h4 className="text-base font-bold font-serif">
-              आता प्रत्यक्ष हातात किती नफा येईल ते तपासा (Compare Real Net Profit)
+              {language === 'mr'
+                ? 'आता प्रत्यक्ष हातात किती नफा येईल ते तपासा'
+                : 'Now Compare Your True Net Realisation & Take-Home Profit'}
             </h4>
             <p className="text-xs text-emerald-100/80 mt-0.5 max-w-2xl">
-              स्थानिक बाजारभाव, थेट खरेदीदार आणि वखार साठवणूक यामधील वाहतूक व खर्च वजा जाता सर्वात जास्त नफा देणारे Top 3 पर्याय बघा.
+              {language === 'mr'
+                ? 'स्थानिक बाजार समिती, थेट संस्थात्मक खरेदीदार आणि वखार साठवणूक यामधील वाहतूक व खर्च वजा जाता सर्वाधिक नफा देणारे ३ पर्याय बघा.'
+                : 'Compare local APMC mandis, direct corporate buyers, and warehouse holding to calculate your top 3 net profit options.'}
             </p>
           </div>
           <button
@@ -1180,7 +1186,11 @@ export const MarketIntelligence: React.FC = () => {
             onClick={() => setActiveTab('net-realisation')}
             className="px-5 py-2.5 rounded-xl bg-white text-emerald-900 hover:bg-emerald-50 text-xs font-bold transition-all shadow-sm flex items-center gap-2 shrink-0 cursor-pointer"
           >
-            <span>पुढील पायरी २: नफा तुलना बघा</span>
+            <span>
+              {language === 'mr'
+                ? 'पुढील पायरी २: निव्वळ नफा तुलना बघा'
+                : 'Proceed to Step 2: Compare Net Realisation'}
+            </span>
             <ArrowRight className="w-4 h-4 text-emerald-700" />
           </button>
         </div>

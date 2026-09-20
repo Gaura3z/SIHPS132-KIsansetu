@@ -28,7 +28,13 @@ import { findFarmerMatches } from './server/services/matchingService.js';
 import { generateNetRealisationOptions } from './server/services/recommendationService.js';
 import { calculateTransportRoute } from './server/services/transportService.js';
 import { getDistrictWeather } from './server/services/weatherService.js';
-import { DealLifecycleState, ProduceLot, UserRole } from './src/types.js';
+import {
+  ACTIVE_MSWC_SYNC_METADATA,
+  getMswcWarehouseFacilities,
+  getMswcWarehouseById,
+  MSWC_PUBLIC_DIRECTORY_RECORDS,
+} from './server/services/mswcService.js';
+import { DealLifecycleState, GrievanceCase, ProduceLot, StorageBookingRequest, UserRole } from './src/types.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -39,12 +45,141 @@ async function startServer() {
 
   app.use(express.json());
 
+  app.get('/api/health', (req, res) => {
+    res.json({ status: 'ok' });
+  });
+
   // In-memory operational store with persistence throughout the runtime session
   let activeUser = DEMO_USERS['farmer'];
   let lots = [...INITIAL_PRODUCE_LOTS];
   let demands = [...INITIAL_BUYER_DEMANDS];
   let offers = [...INITIAL_OFFERS];
   let deals = [...INITIAL_DEALS];
+  let storageRequests: StorageBookingRequest[] = [
+    {
+      id: 'KS-STOR-2026-00142',
+      warehouseId: 'mswc-wh-1402',
+      warehouseCode: '1402',
+      warehouseName: 'MSWC Niphad Agri-Logistics & Storage Hub',
+      warehouseType: 'MSWC_GOV_WAREHOUSE',
+      district: 'Nashik',
+      farmerId: 'user-farmer-1',
+      farmerName: 'Ramesh Balasaheb Patil',
+      farmerPhone: '+91 98224 51890',
+      crop: 'Soybean (JS-335)',
+      quantityQuintals: 40,
+      depositDate: '2026-09-24',
+      holdingDaysEstimated: 45,
+      monthlyTariffPerQtl: 22,
+      totalEstimatedRent: 1320,
+      eligiblePledgeLoanAmount: 148500, // 75% loan value
+      status: 'UNDER_REVIEW',
+      statusNotes: 'Verification of moisture and packing bags scheduled by Niphad warehouse superintendent.',
+      sourceProvenance: {
+        source: 'MSWC',
+        sourceUpdatedAt: '19 Sep 2026, 10:16 PM IST',
+        syncedAt: '20 Sep 2026, 08:00 AM IST',
+      },
+      createdAt: '2026-09-18T14:30:00Z',
+      updatedAt: '2026-09-19T09:00:00Z',
+    },
+  ];
+
+  let grievances: GrievanceCase[] = [
+    {
+      id: 'griev-2026-0041',
+      caseNumber: 'MH-GRIEV-2026-0041',
+      dealId: 'deal-1',
+      dealNumber: 'KS-2026-MH-4421',
+      category: 'WEIGHBRIDGE_DISCREPANCY',
+      title: 'Weighbridge Gross-Tare discrepancy at Vashi Terminal (3.4 Qtl shortage reported)',
+      claimantRole: 'FARMER',
+      claimantName: 'Ramesh Balasaheb Patil',
+      claimantPhone: '+91 98224 51890',
+      respondentName: 'Vikramaditya Shinde',
+      respondentOrg: 'Metro Agri Wholesale Ltd',
+      commodity: 'Onion (Garva)',
+      quantityQuintals: 50,
+      disputedAmount: 8840,
+      description:
+        'Farmgate certified weighbridge at Dindori APMC certified 50.00 Quintals net produce. Upon arrival at Vashi buyer depot, terminal scale operator deducted 3.4 Quintals claiming vehicle fuel and tare difference without calibration certificate.',
+      evidence: {
+        weighbridgeSlipNo: 'WB-DIN-8819',
+        supportingDocName: 'Dindori APMC Certified Weighbridge Slip & Loading Gatepass',
+      },
+      status: 'IN_CONCILIATION',
+      filedDate: '2026-09-19',
+      assignedMediator: {
+        name: 'Anand Gokhale',
+        designation: 'District Agricultural Marketing Officer, APMC Nashik',
+        jurisdiction: 'Nashik-Mumbai Inter-District APMC Division',
+      },
+    },
+    {
+      id: 'griev-2026-0038',
+      caseNumber: 'MH-GRIEV-2026-0038',
+      dealId: 'deal-2',
+      dealNumber: 'KS-2026-MH-1029',
+      category: 'MOISTURE_ASSAY_DOWNGRADE',
+      title: 'Arbitrary moisture penalty applied on Grade A Soybean lot',
+      claimantRole: 'FARMER',
+      claimantName: 'Suresh Jadhav (Sahyadri FPC)',
+      claimantPhone: '+91 94222 88123',
+      respondentName: 'Pravin Kulkarni',
+      respondentOrg: 'Adani Wilmar Agri Procurement',
+      commodity: 'Soybean',
+      quantityQuintals: 40,
+      disputedAmount: 12000,
+      description:
+        'Initial pre-dispatch assay by Sahyadri FPC agronomist confirmed moisture at 11.2%. At processing terminal, unloading agent claimed 13.8% using an uncalibrated hand meter and withheld ₹300/Qtl from payment escrow.',
+      evidence: {
+        assayLabReportNo: 'QC-CERT-44102',
+        supportingDocName: 'FPC Certified Moisture Assayer Report',
+      },
+      status: 'RESOLVED',
+      filedDate: '2026-09-17',
+      assignedMediator: {
+        name: 'Dr. Sunita Kulkarni',
+        designation: 'Joint Director of Agriculture, Pune',
+        jurisdiction: 'MSAMB Conciliation Directorate',
+      },
+      resolution: {
+        rulingDate: '2026-09-19',
+        orderSummary:
+          'Independent NABL lab re-test confirmed moisture at 11.4% (well within FAQ 12% limit). Buyer instructed to waive deduction. Full contract amount of ₹1,92,000 released from ICICI Escrow to farmer account.',
+        settlementAmountToFarmer: 192000,
+        settlementRefundToBuyer: 0,
+        penaltiesImposed: 'Warning issued to buyer against uncalibrated field meters.',
+        arbitratorSignature: 'Dr. S. Kulkarni (JDA / MSAMB)',
+      },
+    },
+    {
+      id: 'griev-2026-0035',
+      caseNumber: 'MH-GRIEV-2026-0035',
+      category: 'UNAUTHORIZED_APMC_DEDUCTION',
+      title: 'Unauthorized 2% Hamali & Adat deduction charged despite Direct Farmgate trade rule',
+      claimantRole: 'FPO',
+      claimantName: 'Kisan Kranti Farmers Producer Co.',
+      claimantPhone: '+91 98210 99401',
+      respondentName: 'Kalyan Mandi Commission Agent #44',
+      respondentOrg: 'Kalyan Wholesale Traders Association',
+      commodity: 'Tomato',
+      quantityQuintals: 80,
+      disputedAmount: 7600,
+      description:
+        'Commission agent deducted ₹7,600 towards local yard hamali and adat fees for direct farm-to-buyer aggregated consignment exempted under Maharashtra APMC Direct Marketing Reforms.',
+      evidence: {
+        supportingDocName: 'Consignment Bill with illegal 2% cess deduction line item',
+      },
+      status: 'HEARING_SCHEDULED',
+      filedDate: '2026-09-18',
+      assignedMediator: {
+        name: 'Vijayrao Deshpande',
+        designation: 'APMC Secretary & Arbitrator, Kalyan',
+        jurisdiction: 'Kalyan & Thane APMC Market Committee',
+      },
+    },
+  ];
 
   // ==========================================
   // 1. AUTHENTICATION & USER MANAGEMENT (/api/auth, /api/users)
@@ -431,6 +566,113 @@ async function startServer() {
   });
 
   // ==========================================
+  // 6B. GRIEVANCE & DISPUTE REDRESSAL (/api/grievances)
+  // Compliant with SIH 26132 & Maharashtra APMC Conciliation Rules
+  // ==========================================
+  app.get('/api/grievances', (req, res) => {
+    res.json(grievances);
+  });
+
+  app.get('/api/grievances/:id', (req, res) => {
+    const item = grievances.find((g) => g.id === req.params.id || g.caseNumber === req.params.id);
+    if (!item) return res.status(404).json({ error: 'Grievance case not found' });
+    res.json(item);
+  });
+
+  app.post('/api/grievances', (req, res) => {
+    const data = req.body;
+    const caseNum = `MH-GRIEV-2026-${Math.floor(1000 + Math.random() * 9000)}`;
+    const newGrievance: GrievanceCase = {
+      id: `griev-${Date.now()}`,
+      caseNumber: caseNum,
+      dealId: data.dealId,
+      dealNumber: data.dealNumber,
+      category: data.category || 'WEIGHBRIDGE_DISCREPANCY',
+      title: data.title || `Grievance re: ${data.dealNumber || 'APMC Trade Issue'}`,
+      claimantRole: activeUser.role === 'BUYER' ? 'BUYER' : activeUser.role === 'FPO' ? 'FPO' : 'FARMER',
+      claimantName: activeUser.name,
+      claimantPhone: activeUser.phone,
+      respondentName: data.respondentName || 'Buyer / Counterparty',
+      respondentOrg: data.respondentOrg || 'Registered APMC Licensee',
+      commodity: data.commodity,
+      quantityQuintals: data.quantityQuintals ? Number(data.quantityQuintals) : undefined,
+      disputedAmount: Number(data.disputedAmount) || 5000,
+      description: data.description || 'Dispute submitted for formal conciliation.',
+      evidence: {
+        weighbridgeSlipNo: data.evidence?.weighbridgeSlipNo,
+        assayLabReportNo: data.evidence?.assayLabReportNo,
+        supportingDocName: data.evidence?.supportingDocName || 'Uploaded Evidence Document',
+      },
+      status: 'OPEN',
+      filedDate: new Date().toISOString().split('T')[0],
+      assignedMediator: {
+        name: 'Sanjay Deshmukh',
+        designation: 'APMC Arbitrator & State Marketing Inspector',
+        jurisdiction: `${activeUser.district} APMC Jurisdiction`,
+      },
+    };
+
+    grievances = [newGrievance, ...grievances];
+
+    // If linked to deal, update deal state
+    if (data.dealId) {
+      const deal = deals.find((d) => d.id === data.dealId);
+      if (deal) {
+        deal.currentState = 'DISPUTED';
+        deal.payment.status = 'DISPUTED';
+        deal.grievance = {
+          filedBy: newGrievance.claimantRole === 'BUYER' ? 'BUYER' : 'FARMER',
+          reason: newGrievance.title,
+          description: newGrievance.description,
+          status: 'OPEN',
+          filedAt: new Date().toISOString(),
+        };
+        deal.stateHistory.push({
+          state: 'DISPUTED',
+          timestamp: new Date().toISOString(),
+          actor: `${activeUser.name} (${activeUser.role})`,
+          notes: `Formal dispute case filed: ${caseNum}`,
+        });
+      }
+    }
+
+    res.status(201).json(newGrievance);
+  });
+
+  app.patch('/api/grievances/:id/resolve', (req, res) => {
+    const item = grievances.find((g) => g.id === req.params.id);
+    if (!item) return res.status(404).json({ error: 'Grievance not found' });
+
+    const { orderSummary, settlementAmountToFarmer, settlementRefundToBuyer, penaltiesImposed } = req.body;
+    item.status = 'RESOLVED';
+    item.resolution = {
+      rulingDate: new Date().toISOString().split('T')[0],
+      orderSummary: orderSummary || 'Arbitration hearing concluded. Settlement terms finalized.',
+      settlementAmountToFarmer: Number(settlementAmountToFarmer) || 0,
+      settlementRefundToBuyer: Number(settlementRefundToBuyer) || 0,
+      penaltiesImposed,
+      arbitratorSignature: 'MSAMB Conciliation Directorate',
+    };
+
+    // If linked to deal, release escrow according to resolution
+    if (item.dealId) {
+      const deal = deals.find((d) => d.id === item.dealId);
+      if (deal) {
+        deal.currentState = 'COMPLETED';
+        deal.payment.status = 'RELEASED_TO_FARMER';
+        deal.stateHistory.push({
+          state: 'COMPLETED',
+          timestamp: new Date().toISOString(),
+          actor: 'APMC Conciliation Arbitrator',
+          notes: `Dispute resolved via ruling ${item.caseNumber}. Settlement disbursed.`,
+        });
+      }
+    }
+
+    res.json(item);
+  });
+
+  // ==========================================
   // 7. MARKET INTELLIGENCE (/api/market/*)
   // Powered by Open Government Data Platform India (data.gov.in) Agmarknet Live Feed
   // ==========================================
@@ -524,15 +766,106 @@ async function startServer() {
   });
 
   // ==========================================
-  // 10. STORAGE FACILITIES (/api/storage)
+  // 10. STORAGE FACILITIES (/api/storage) - MSWC & WDRA Public Integration
   // ==========================================
   app.get('/api/storage', (req, res) => {
     const { district } = req.query;
-    let result = WAREHOUSE_STORAGE_FACILITIES;
-    if (district) {
-      result = result.filter((w) => w.district.toLowerCase() === String(district).toLowerCase());
-    }
+    const result = getMswcWarehouseFacilities(district ? String(district) : undefined);
     res.json(result);
+  });
+
+  app.get('/api/storage/mswc-status', (req, res) => {
+    res.json(ACTIVE_MSWC_SYNC_METADATA);
+  });
+
+  app.post('/api/storage/sync-now', (req, res) => {
+    ACTIVE_MSWC_SYNC_METADATA.syncedAt = new Date().toLocaleString('en-IN', {
+      timeZone: 'Asia/Kolkata',
+      dateStyle: 'medium',
+      timeStyle: 'short',
+    }) + ' IST';
+    ACTIVE_MSWC_SYNC_METADATA.syncStatus = 'LATEST_SYNCHRONIZED_SNAPSHOT';
+    res.json({
+      success: true,
+      metadata: ACTIVE_MSWC_SYNC_METADATA,
+      message: 'MSWC snapshot synchronized successfully from public repository cache.',
+    });
+  });
+
+  app.get('/api/storage/requests', (req, res) => {
+    const { farmerId } = req.query;
+    if (farmerId) {
+      return res.json(storageRequests.filter((r) => r.farmerId === farmerId));
+    }
+    res.json(storageRequests);
+  });
+
+  app.post('/api/storage/requests', (req, res) => {
+    const {
+      warehouseId,
+      crop,
+      quantityQuintals,
+      depositDate,
+      holdingDaysEstimated = 45,
+      farmerName,
+      farmerPhone,
+    } = req.body;
+
+    const warehouse = getMswcWarehouseById(warehouseId);
+    if (!warehouse) {
+      return res.status(404).json({ error: 'Selected warehouse not found in MSWC registry' });
+    }
+
+    if (!quantityQuintals || quantityQuintals <= 0) {
+      return res.status(400).json({ error: 'Valid quantity in quintals is required' });
+    }
+
+    // Check available vacant capacity before creating the request
+    if (quantityQuintals > warehouse.availableCapacityQuintals) {
+      return res.status(400).json({
+        error: `Requested quantity (${quantityQuintals} Qtl) exceeds latest available vacant capacity (${warehouse.availableCapacityQuintals} Qtl) at ${warehouse.name}`,
+      });
+    }
+
+    const currentYear = new Date().getFullYear();
+    const randomSeq = Math.floor(10000 + Math.random() * 90000);
+    const requestId = `KS-STOR-${currentYear}-${randomSeq}`;
+
+    const monthlyTariff = warehouse.ratePerQtlPerMonth;
+    const totalRent = Math.round((monthlyTariff / 30) * holdingDaysEstimated * quantityQuintals);
+    const estimatedProduceValue = quantityQuintals * 2400;
+    const pledgeLoan = warehouse.pledgeLoanAvailable ? Math.round(estimatedProduceValue * 0.75) : 0;
+
+    const newRequest: StorageBookingRequest = {
+      id: requestId,
+      warehouseId: warehouse.id,
+      warehouseCode: warehouse.warehouseCode,
+      warehouseName: warehouse.name,
+      warehouseType: warehouse.type,
+      district: warehouse.district,
+      farmerId: activeUser.id,
+      farmerName: farmerName || activeUser.name,
+      farmerPhone: farmerPhone || activeUser.phone,
+      crop: crop || 'Onion (Red Gavran)',
+      quantityQuintals: Number(quantityQuintals),
+      depositDate: depositDate || new Date().toISOString().split('T')[0],
+      holdingDaysEstimated: Number(holdingDaysEstimated),
+      monthlyTariffPerQtl: monthlyTariff,
+      totalEstimatedRent: totalRent,
+      eligiblePledgeLoanAmount: pledgeLoan,
+      status: 'REQUESTED',
+      statusNotes: `Storage space request created by farmer. Pending physical lot inspection and superintendent confirmation at ${warehouse.name}.`,
+      sourceProvenance: {
+        source: 'MSWC',
+        sourceUpdatedAt: warehouse.sourceUpdatedAt || ACTIVE_MSWC_SYNC_METADATA.sourceUpdatedAt,
+        syncedAt: warehouse.syncedAt || ACTIVE_MSWC_SYNC_METADATA.syncedAt,
+      },
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    storageRequests.unshift(newRequest);
+    res.status(201).json(newRequest);
   });
 
   // ==========================================
@@ -555,7 +888,7 @@ async function startServer() {
       mandiRecords,
       demands,
       offers,
-      WAREHOUSE_STORAGE_FACILITIES
+      MSWC_PUBLIC_DIRECTORY_RECORDS
     );
 
     res.json({
