@@ -14,6 +14,7 @@ import { DealsTrackerView } from './components/farmer/DealsTrackerView.js';
 import { FreightCalculatorView } from './components/transport/FreightCalculatorView.js';
 import { ScientificStorageView } from './components/storage/ScientificStorageView.js';
 import { ProfileView } from './components/farmer/ProfileView.js';
+import { FarmerJourneyStepper } from './components/farmer/FarmerJourneyStepper.js';
 import { FpoDashboard } from './components/fpo/FpoDashboard.js';
 import { BuyerDashboard } from './components/buyer/BuyerDashboard.js';
 import { AdminDashboard } from './components/admin/AdminDashboard.js';
@@ -85,6 +86,7 @@ const MainLayout: React.FC = () => {
 
         {/* Dynamic Main Workspace Container */}
         <main className="flex-1 min-w-0 pb-20 md:pb-6">
+          <FarmerJourneyStepper />
           {renderContent()}
         </main>
       </div>

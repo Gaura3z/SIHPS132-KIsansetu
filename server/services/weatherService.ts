@@ -15,6 +15,19 @@ const DISTRICT_COORDS: Record<string, { name: string; lat: number; lng: number }
   Solapur: { name: 'Solapur Pomegranate Zone Agromet Observatory', lat: 17.6599, lng: 75.9064 },
   Amravati: { name: 'Amravati Soybean Agro Weather Post', lat: 20.9320, lng: 77.7523 },
   Nagpur: { name: 'Nagpur Central Agri Weather Center', lat: 21.1458, lng: 79.0882 },
+  Ahilyanagar: { name: 'Ahilyanagar / Ahmednagar Agromet Post', lat: 19.0952, lng: 74.7496 },
+  Ahmednagar: { name: 'Ahilyanagar / Ahmednagar Agromet Post', lat: 19.0952, lng: 74.7496 },
+  'Chattrapati Sambhajinagar': { name: 'Chhatrapati Sambhajinagar Agromet Center', lat: 19.8762, lng: 75.3433 },
+  Aurangabad: { name: 'Chhatrapati Sambhajinagar Agromet Center', lat: 19.8762, lng: 75.3433 },
+  Kolhapur: { name: 'Kolhapur Sugarcane & Jaggery Agro Station', lat: 16.7050, lng: 74.2433 },
+  Satara: { name: 'Satara Strawberry & Vegetable Agromet Post', lat: 17.6805, lng: 73.9997 },
+  Sangli: { name: 'Sangli Turmeric & Grape Agromet Post', lat: 16.8524, lng: 74.5815 },
+  Akola: { name: 'Akola PDKV Agri University Observatory', lat: 20.7002, lng: 77.0082 },
+  Nanded: { name: 'Nanded Marathwada Agromet Post', lat: 19.1383, lng: 77.3210 },
+  Beed: { name: 'Beed Central Marathwada Agromet Station', lat: 18.9891, lng: 75.7601 },
+  Parbhani: { name: 'Parbhani VNMKV Agri Observatory', lat: 19.2618, lng: 76.7749 },
+  Raigad: { name: 'Raigad Coastal Agromet Station', lat: 18.5158, lng: 73.1822 },
+  Gadchiroli: { name: 'Gadchiroli Forest & Paddy Weather Post', lat: 20.1849, lng: 79.9948 },
 };
 
 export async function getDistrictWeather(districtName: string): Promise<WeatherCondition> {

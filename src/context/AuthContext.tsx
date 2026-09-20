@@ -7,6 +7,8 @@ interface AuthContextType {
   role: UserRole;
   loading: boolean;
   weather: WeatherCondition | null;
+  currentDistrict: string;
+  changeDistrict: (district: string) => Promise<void>;
   activeTab: string;
   setActiveTab: (tab: string) => void;
   switchRole: (newRole: UserRole) => Promise<void>;
@@ -24,17 +26,34 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [role, setRole] = useState<UserRole>('FARMER');
   const [loading, setLoading] = useState<boolean>(true);
   const [weather, setWeather] = useState<WeatherCondition | null>(null);
+  const [currentDistrict, setCurrentDistrict] = useState<string>('Nashik');
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [assistantModalOpen, setAssistantModalOpen] = useState<boolean>(false);
+
+  const changeDistrict = async (newDistrict: string) => {
+    if (!newDistrict || newDistrict === 'All') return;
+    setCurrentDistrict(newDistrict);
+    try {
+      const wData = await fetchWeather(newDistrict);
+      setWeather(wData);
+      if (user) {
+        setUser({ ...user, district: newDistrict });
+      }
+    } catch (err) {
+      console.warn(`Weather fetch failed for ${newDistrict}:`, err);
+    }
+  };
 
   const refreshUser = async () => {
     try {
       const data = await fetchCurrentUser();
       setUser(data.user);
       setRole(data.user.role);
+      const userDistrict = data.user.district || 'Nashik';
+      setCurrentDistrict(userDistrict);
       // Fetch real weather for user's district
       try {
-        const wData = await fetchWeather(data.user.district);
+        const wData = await fetchWeather(userDistrict);
         setWeather(wData);
       } catch (err) {
         console.warn('Weather fetch failed:', err);
@@ -59,7 +78,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       setActiveTab('dashboard'); // reset to role dashboard
       // Refresh weather for district
       try {
-        const w = await fetchWeather(res.user.district);
+        const targetDist = res.user.district || currentDistrict;
+        setCurrentDistrict(targetDist);
+        const w = await fetchWeather(targetDist);
         setWeather(w);
       } catch (e) {
         // ignore
@@ -78,6 +99,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         role,
         loading,
         weather,
+        currentDistrict,
+        changeDistrict,
         activeTab,
         setActiveTab,
         switchRole: handleSwitchRole,

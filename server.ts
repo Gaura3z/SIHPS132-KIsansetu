@@ -8,6 +8,13 @@ import { createServer as createViteServer } from 'vite';
 
 import { MAHARASHTRA_MANDI_DATA, MARKET_TRENDS_MAP, MSP_REGISTRY } from './server/data/mandiData.js';
 import {
+  fetchLiveGovMandiData,
+  getLiveMaharashtraMandiData,
+  getGovMandiApiStatus,
+  getLiveCommoditiesList,
+  getLiveDistrictsList,
+} from './server/services/govMandiService.js';
+import {
   CONFIGURED_VEHICLES,
   DEMO_USERS,
   INITIAL_BUYER_DEMANDS,
@@ -425,20 +432,56 @@ async function startServer() {
 
   // ==========================================
   // 7. MARKET INTELLIGENCE (/api/market/*)
+  // Powered by Open Government Data Platform India (data.gov.in) Agmarknet Live Feed
   // ==========================================
-  app.get('/api/market/latest', (req, res) => {
-    const { commodity, district, market } = req.query;
-    let result = MAHARASHTRA_MANDI_DATA;
-    if (commodity) {
-      result = result.filter((m) => m.commodity.toLowerCase() === String(commodity).toLowerCase());
+  app.get('/api/market/latest', async (req, res) => {
+    try {
+      const { commodity, district, market } = req.query;
+      const result = await getLiveMaharashtraMandiData({
+        commodity: commodity ? String(commodity) : undefined,
+        district: district ? String(district) : undefined,
+        market: market ? String(market) : undefined,
+      });
+      res.json(result);
+    } catch (err) {
+      console.error('[Market API] Error fetching live data:', err);
+      res.json(MAHARASHTRA_MANDI_DATA);
     }
-    if (district) {
-      result = result.filter((m) => m.district.toLowerCase() === String(district).toLowerCase());
+  });
+
+  app.get('/api/market/status', (req, res) => {
+    res.json(getGovMandiApiStatus());
+  });
+
+  app.post('/api/market/refresh', async (req, res) => {
+    try {
+      const refreshed = await fetchLiveGovMandiData(true);
+      res.json({
+        success: true,
+        totalRecords: refreshed.length,
+        status: getGovMandiApiStatus(),
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message || 'Failed to refresh government data' });
     }
-    if (market) {
-      result = result.filter((m) => m.marketName.toLowerCase().includes(String(market).toLowerCase()));
+  });
+
+  app.get('/api/market/commodities', async (req, res) => {
+    try {
+      const list = await getLiveCommoditiesList();
+      res.json(list);
+    } catch {
+      res.json(['Onion', 'Tomato', 'Soybean', 'Cotton', 'Pomegranate', 'Wheat', 'Gram/Chana']);
     }
-    res.json(result);
+  });
+
+  app.get('/api/market/districts', async (req, res) => {
+    try {
+      const list = await getLiveDistrictsList();
+      res.json(list);
+    } catch {
+      res.json(['Nashik', 'Pune', 'Ahilyanagar', 'Jalgaon', 'Solapur', 'Latur', 'Amravati', 'Nagpur']);
+    }
   });
 
   app.get('/api/market/trends', (req, res) => {
@@ -494,14 +537,22 @@ async function startServer() {
 
   // ==========================================
   // 11. NET-REALISATION & RECOMMENDATIONS (/api/recommendations)
+  // Evaluates buyer demands vs. live APMC daily prices vs. FPOs vs. scientific warehousing
   // ==========================================
-  app.get('/api/recommendations/:lotId', (req, res) => {
+  app.get('/api/recommendations/:lotId', async (req, res) => {
     const lot = lots.find((l) => l.id === req.params.lotId);
     if (!lot) return res.status(404).json({ error: 'Produce lot not found' });
 
+    let mandiRecords = MAHARASHTRA_MANDI_DATA;
+    try {
+      mandiRecords = await getLiveMaharashtraMandiData();
+    } catch (e) {
+      console.warn('[Recommendations] Falling back to baseline mandi data:', e);
+    }
+
     const options = generateNetRealisationOptions(
       lot,
-      MAHARASHTRA_MANDI_DATA,
+      mandiRecords,
       demands,
       offers,
       WAREHOUSE_STORAGE_FACILITIES
@@ -585,13 +636,21 @@ async function startServer() {
   } else {
     const distPath = path.join(process.cwd(), 'dist');
     app.use(express.static(distPath));
-    app.get('*all', (req, res) => {
+    app.get('*', (req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
   }
 
   app.listen(PORT, '0.0.0.0', () => {
     console.log(`KisanSetu full-stack server running on http://0.0.0.0:${PORT}`);
+    // Prime the government Agmarknet mandi cache in the background
+    fetchLiveGovMandiData(false)
+      .then((records) => {
+        console.log(`[GovMandi] Initialized with ${records.length} live Maharashtra mandi observations`);
+      })
+      .catch((err) => {
+        console.warn('[GovMandi] Background sync warning:', err.message);
+      });
   });
 }
 

@@ -17,8 +17,25 @@ import { useAuth } from '../../context/AuthContext.js';
 import { UserRole } from '../../types.js';
 
 export const TopBar: React.FC = () => {
-  const { user, role, switchRole, weather, setAssistantModalOpen } = useAuth();
+  const { user, role, switchRole, weather, currentDistrict, changeDistrict, setAssistantModalOpen } = useAuth();
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
+
+  const maharashtraDistricts = [
+    'Nashik',
+    'Amravati',
+    'Pune',
+    'Nagpur',
+    'Ahilyanagar',
+    'Jalgaon',
+    'Chattrapati Sambhajinagar',
+    'Latur',
+    'Solapur',
+    'Kolhapur',
+    'Satara',
+    'Sangli',
+    'Dharashiv',
+    'Buldhana',
+  ];
 
   const roleConfigs: Record<
     UserRole,
@@ -92,22 +109,37 @@ export const TopBar: React.FC = () => {
             </div>
           </div>
 
-          {/* Center: Weather & Agromet Advisory Ticker (Google Maps Platform Weather API) */}
+          {/* Center: Live Agromet Weather & District Location Switcher */}
           {weather && (
-            <div className="hidden lg:flex items-center gap-2.5 px-3.5 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+            <div className="hidden lg:flex items-center gap-2.5 px-3 py-1.5 rounded-xl bg-slate-50 border border-slate-200 text-xs shadow-2xs">
               <div className="w-7 h-7 rounded-lg bg-amber-50 border border-amber-100 flex items-center justify-center text-amber-700 shrink-0">
                 <CloudSun className="w-4 h-4" />
               </div>
               <div className="max-w-xs xl:max-w-sm truncate">
                 <div className="flex items-center gap-1.5 font-semibold text-slate-800">
-                  <span>{weather.district}: {weather.temperatureC}°C</span>
+                  <div className="flex items-center gap-1 bg-white border border-slate-200 rounded-md px-1.5 py-0.5 text-xs text-slate-700 font-bold hover:border-emerald-500 transition-colors">
+                    <span>📍</span>
+                    <select
+                      value={currentDistrict}
+                      onChange={(e) => changeDistrict(e.target.value)}
+                      className="bg-transparent text-slate-800 font-bold text-xs cursor-pointer focus:outline-none pr-1"
+                      title="Switch district to view local climate and agromet advisories"
+                    >
+                      {maharashtraDistricts.map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <span>{weather.temperatureC}°C</span>
                   <span className="text-slate-400">•</span>
                   <span className="text-slate-600 font-normal">{weather.condition}</span>
-                  <span className="text-[10px] text-emerald-700 bg-emerald-100/70 px-1 rounded font-mono font-medium">
-                    Precip: {weather.precipitationRiskPct}%
+                  <span className={`text-[10px] px-1 rounded font-mono font-medium ${weather.precipitationRiskPct >= 30 ? 'text-rose-700 bg-rose-100' : 'text-emerald-700 bg-emerald-100/70'}`}>
+                    Rain: {weather.precipitationRiskPct}%
                   </span>
                 </div>
-                <div className="text-[10px] text-slate-500 truncate" title={weather.agrometAdvisory}>
+                <div className="text-[10px] text-slate-500 truncate mt-0.5" title={weather.agrometAdvisory}>
                   🌾 {weather.agrometAdvisory}
                 </div>
               </div>

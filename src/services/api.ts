@@ -152,12 +152,46 @@ export async function fileDealGrievance(dealId: string, reason: string, descript
   return res.json();
 }
 
-export async function fetchMandiData(commodity?: string, district?: string): Promise<MandiObservation[]> {
+export async function fetchMandiData(commodity?: string, district?: string, market?: string): Promise<MandiObservation[]> {
   const params = new URLSearchParams();
-  if (commodity) params.append('commodity', commodity);
-  if (district) params.append('district', district);
+  if (commodity && commodity !== 'All') params.append('commodity', commodity);
+  if (district && district !== 'All') params.append('district', district);
+  if (market && market !== 'All') params.append('market', market);
   const res = await fetch(`/api/market/latest?${params.toString()}`);
   if (!res.ok) throw new Error('Failed to fetch mandi data');
+  return res.json();
+}
+
+export async function fetchGovMandiStatus(): Promise<{
+  isLive: boolean;
+  source: string;
+  resourceId: string;
+  totalRecords: number;
+  lastFetchedAt: string | null;
+  lastUpdatedDateStr: string;
+  stateTarget: string;
+  apiKeyConfigured: boolean;
+}> {
+  const res = await fetch('/api/market/status');
+  if (!res.ok) throw new Error('Failed to fetch government API status');
+  return res.json();
+}
+
+export async function refreshGovMandiData(): Promise<{ success: boolean; totalRecords: number }> {
+  const res = await fetch('/api/market/refresh', { method: 'POST' });
+  if (!res.ok) throw new Error('Failed to refresh government data');
+  return res.json();
+}
+
+export async function fetchLiveCommodities(): Promise<string[]> {
+  const res = await fetch('/api/market/commodities');
+  if (!res.ok) return ['Onion', 'Tomato', 'Soybean', 'Cotton', 'Pomegranate', 'Wheat', 'Gram/Chana'];
+  return res.json();
+}
+
+export async function fetchLiveDistricts(): Promise<string[]> {
+  const res = await fetch('/api/market/districts');
+  if (!res.ok) return ['Nashik', 'Pune', 'Ahilyanagar', 'Jalgaon', 'Solapur', 'Latur', 'Amravati', 'Nagpur'];
   return res.json();
 }
 

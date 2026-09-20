@@ -133,6 +133,136 @@ export const FarmerDashboard: React.FC = () => {
         )}
       </div>
 
+      {/* 4 Simple Selling Steps Guide for Farmers */}
+      <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+          <div className="flex items-center gap-2">
+            <span className="w-7 h-7 rounded-lg bg-emerald-600 text-white flex items-center justify-center font-bold text-xs">
+              ४
+            </span>
+            <div>
+              <h2 className="text-sm sm:text-base font-bold text-slate-900 font-serif">
+                शेतमाल विक्रीचा सोपा मार्ग (How to Sell in 4 Steps)
+              </h2>
+              <p className="text-xs text-slate-500">
+                कोणत्याही संभ्रमाशिवाय, एका पाठोपाठ एक पायरी पूर्ण करा
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setAssistantModalOpen(true)}
+            className="text-xs font-bold text-emerald-700 hover:text-emerald-800 flex items-center gap-1.5 self-start sm:self-auto cursor-pointer"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-emerald-600" />
+            <span>काही समजत नाही? AI सहायकाला विचारा</span>
+          </button>
+        </div>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+          {/* Step 1 */}
+          <div
+            onClick={() => setActiveTab('market')}
+            className="p-4 rounded-xl bg-slate-50/80 hover:bg-emerald-50/50 border border-slate-200 hover:border-emerald-300 transition-all cursor-pointer group flex flex-col justify-between"
+          >
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                  पायरी १ (Step 1)
+                </span>
+                <TrendingUp className="w-4 h-4 text-emerald-600" />
+              </div>
+              <h3 className="font-bold text-xs sm:text-sm text-slate-900 mb-1">
+                आजचे बाजारभाव व हवामान
+              </h3>
+              <p className="text-[11px] text-slate-600 leading-relaxed">
+                महाराष्ट्र एपीएमसीचे आजचे थेट दर, सरकारी हमीभाव (MSP) व पावसाचा अंदाज तपासा.
+              </p>
+            </div>
+            <div className="mt-3 text-xs font-bold text-emerald-700 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+              <span>बाजारभाव बघा</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </div>
+          </div>
+
+          {/* Step 2 */}
+          <div
+            onClick={() => setActiveTab('net-realisation')}
+            className="p-4 rounded-xl bg-emerald-50/60 hover:bg-emerald-50 border border-emerald-300 transition-all cursor-pointer group flex flex-col justify-between"
+          >
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-700 text-white">
+                  पायरी २ (Step 2)
+                </span>
+                <Scale className="w-4 h-4 text-emerald-700" />
+              </div>
+              <h3 className="font-bold text-xs sm:text-sm text-slate-900 mb-1">
+                कुठे जास्त नफा मिळेल?
+              </h3>
+              <p className="text-[11px] text-slate-600 leading-relaxed">
+                वाहतूक, कमिशन व वजन वजा जाता प्रत्यक्ष हातात येणारा निव्वळ नफा (Top 3 पर्याय) तपासा.
+              </p>
+            </div>
+            <div className="mt-3 text-xs font-bold text-emerald-800 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+              <span>नफा तुलना बघा</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </div>
+          </div>
+
+          {/* Step 3 */}
+          <div
+            onClick={() => setActiveTab('lots')}
+            className="p-4 rounded-xl bg-slate-50/80 hover:bg-emerald-50/50 border border-slate-200 hover:border-emerald-300 transition-all cursor-pointer group flex flex-col justify-between"
+          >
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                  पायरी ३ (Step 3)
+                </span>
+                <PackageCheck className="w-4 h-4 text-emerald-600" />
+              </div>
+              <h3 className="font-bold text-xs sm:text-sm text-slate-900 mb-1">
+                शेतमाल विक्री व खरेदीदार
+              </h3>
+              <p className="text-[11px] text-slate-600 leading-relaxed">
+                आपल्या शेतमालाची नोंद करा आणि थेट सत्यापित संस्थात्मक खरेदीदारांकडून बोली मिळवा.
+              </p>
+            </div>
+            <div className="mt-3 text-xs font-bold text-emerald-700 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+              <span>शेतमाल जोडा</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </div>
+          </div>
+
+          {/* Step 4 */}
+          <div
+            onClick={() => setActiveTab('deals')}
+            className="p-4 rounded-xl bg-slate-50/80 hover:bg-emerald-50/50 border border-slate-200 hover:border-emerald-300 transition-all cursor-pointer group flex flex-col justify-between"
+          >
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800">
+                  पायरी ४ (Step 4)
+                </span>
+                <FileCheck2 className="w-4 h-4 text-emerald-600" />
+              </div>
+              <h3 className="font-bold text-xs sm:text-sm text-slate-900 mb-1">
+                सौदा, वाहतूक व बँक पेमेंट
+              </h3>
+              <p className="text-[11px] text-slate-600 leading-relaxed">
+                डिजिटल सौदा पक्का करा, गाडीचे लाइव्ह लोकेशन बघा आणि एस्क्रो खात्यातून खात्रीशीर पेमेंट मिळवा.
+              </p>
+            </div>
+            <div className="mt-3 text-xs font-bold text-emerald-700 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+              <span>सौदा व पेमेंट तपासा</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </div>
+          </div>
+        </div>
+      </div>
+
       {/* Metric Cards Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         <StatCard

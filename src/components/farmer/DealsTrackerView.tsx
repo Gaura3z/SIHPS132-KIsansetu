@@ -20,7 +20,7 @@ import { Badge } from '../common/Badge.js';
 import { useAuth } from '../../context/AuthContext.js';
 
 export const DealsTrackerView: React.FC = () => {
-  const { user } = useAuth();
+  const { user, role, setActiveTab } = useAuth();
   const [deals, setDeals] = useState<TransactionDeal[]>([]);
   const [selectedDealId, setSelectedDealId] = useState<string>('');
   const [loading, setLoading] = useState<boolean>(true);
@@ -523,6 +523,41 @@ export const DealsTrackerView: React.FC = () => {
       ) : (
         <div className="p-8 text-center bg-slate-50 rounded-xl text-slate-500">
           No active transaction deals found. Accept an offer to generate a deal.
+        </div>
+      )}
+
+      {/* Farmer Stage 4 Summary & Safety Callout */}
+      {role === 'FARMER' && (
+        <div className="bg-gradient-to-r from-emerald-800 to-emerald-950 text-white rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div>
+            <div className="text-[11px] font-bold text-emerald-300 uppercase tracking-wider mb-1 flex items-center gap-1.5">
+              <CheckCircle2 className="w-3.5 h-3.5 text-emerald-300" />
+              <span>पायरी ४: सौदा, गाडी व बँक पेमेंट सुरक्षित</span>
+            </div>
+            <h4 className="text-base font-bold font-serif">
+              शेतकरी ते खरेदीदार थेट सुरक्षित व्यवहार (Direct Verified Settlement)
+            </h4>
+            <p className="text-xs text-emerald-100/80 mt-0.5 max-w-2xl">
+              गाडी वजनकाट्यावर पोहोचून माल तपासणी पूर्ण होताच एस्क्रो खात्यातून थेट आपल्या बँक खात्यात पैसे जमा होतात.
+            </p>
+          </div>
+          <div className="flex items-center gap-2 shrink-0">
+            <button
+              type="button"
+              onClick={() => setActiveTab('lots')}
+              className="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer"
+            >
+              <span>+ नवीन शेतमाल विका</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('market')}
+              className="px-4 py-2.5 rounded-xl bg-white text-emerald-900 hover:bg-emerald-50 text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
+            >
+              <span>बाजारभाव बघा</span>
+              <ArrowRight className="w-3.5 h-3.5 text-emerald-700" />
+            </button>
+          </div>
         </div>
       )}
 

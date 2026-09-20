@@ -13,6 +13,9 @@ import {
   Navigation,
   Crosshair,
   Compass,
+  Search,
+  MessageSquareDiff,
+  ArrowRight,
 } from 'lucide-react';
 import { fetchProduceLots, createProduceLot } from '../../services/api.js';
 import { ProduceCrop, ProduceLot, QualityGrade } from '../../types.js';
@@ -128,10 +131,40 @@ export const LotsView: React.FC = () => {
 
         <button
           onClick={() => setIsModalOpen(true)}
-          className="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-2 w-fit"
+          className="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-2 w-fit cursor-pointer"
         >
           <Plus className="w-4 h-4" />
-          <span>Declare New Produce Lot</span>
+          <span>+ नवीन शेतमाल जोडा (Add Lot)</span>
+        </button>
+      </div>
+
+      {/* Stage 3 Sub-Navigation Tabs */}
+      <div className="flex flex-wrap items-center gap-2 p-1.5 bg-slate-100/80 border border-slate-200/80 rounded-xl w-fit">
+        <button
+          type="button"
+          onClick={() => setActiveTab('lots')}
+          className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-bold text-xs shadow-xs flex items-center gap-1.5 cursor-pointer"
+        >
+          <PackageCheck className="w-3.5 h-3.5 text-white" />
+          <span>१. माझा शेतमाल ({lots.length})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('matches')}
+          className="px-3 py-1.5 rounded-lg text-slate-700 hover:bg-white hover:text-slate-900 font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-all"
+        >
+          <Search className="w-3.5 h-3.5 text-slate-500" />
+          <span>२. खरेदीदार शोध (Direct Buyers)</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('offers')}
+          className="px-3 py-1.5 rounded-lg text-slate-700 hover:bg-white hover:text-slate-900 font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-all"
+        >
+          <MessageSquareDiff className="w-3.5 h-3.5 text-slate-500" />
+          <span>३. आलेले प्रस्ताव (Offers & Bids)</span>
         </button>
       </div>
 
@@ -210,6 +243,29 @@ export const LotsView: React.FC = () => {
             </div>
           </div>
         ))}
+      </div>
+
+      {/* Farmer Next Step Callout */}
+      <div className="bg-gradient-to-r from-emerald-800 to-emerald-950 text-white rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div>
+          <div className="text-[11px] font-bold text-emerald-300 uppercase tracking-wider mb-1">
+            पायरी ३ पूर्ण झाली? (Completed Step 3?)
+          </div>
+          <h4 className="text-base font-bold font-serif">
+            आता झालेला सौदा व बँक पेमेंट तपासा (Track Deals & Escrow Payment)
+          </h4>
+          <p className="text-xs text-emerald-100/80 mt-0.5 max-w-2xl">
+            खरेदीदाराने मंजूर केलेला सौदा, वाहनाचे थेट लोकेशन आणि बँकेतील सुरक्षित एस्क्रो पेमेंट तपासा.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setActiveTab('deals')}
+          className="px-5 py-2.5 rounded-xl bg-white text-emerald-900 hover:bg-emerald-50 text-xs font-bold transition-all shadow-sm flex items-center gap-2 shrink-0 cursor-pointer"
+        >
+          <span>पुढील पायरी ४: सौदा व पेमेंट तपासा</span>
+          <ArrowRight className="w-4 h-4 text-emerald-700" />
+        </button>
       </div>
 
       {/* Assay Certificate Modal */}

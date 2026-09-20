@@ -38,6 +38,7 @@ import {
 import { Badge } from '../common/Badge.js';
 import { useAuth } from '../../context/AuthContext.js';
 import { GoogleRouteModal } from '../common/GoogleRouteModal.js';
+import { DecisionAssistantPanel } from '../recommendations/DecisionAssistantPanel.js';
 
 interface CategoryFilter {
   id: RecommendationCategory;
@@ -57,7 +58,7 @@ const CATEGORY_FILTERS: CategoryFilter[] = [
 ];
 
 export const NetRealisationMatrix: React.FC = () => {
-  const { setActiveTab } = useAuth();
+  const { setActiveTab, role } = useAuth();
   const [lots, setLots] = useState<ProduceLot[]>([]);
   const [selectedLotId, setSelectedLotId] = useState<string>('');
   const [options, setOptions] = useState<NetRealisationOption[]>([]);
@@ -157,6 +158,17 @@ export const NetRealisationMatrix: React.FC = () => {
 
   const comparedOptionsList = options.filter((o) => selectedForCompare.includes(o.id));
 
+  const handleSelectOptionFromAssistant = (optionId: string) => {
+    const opt = options.find((o) => o.id === optionId);
+    if (opt) {
+      setInspectingOption(opt);
+    }
+  };
+
+  const handleOpenRouteFromAssistant = (opt: NetRealisationOption) => {
+    setSelectedRouteOption(opt);
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in duration-300 pb-12">
       {/* Header & Produce Lot Selector */}
@@ -227,6 +239,16 @@ export const NetRealisationMatrix: React.FC = () => {
           </span>
         </div>
       </div>
+
+      {/* KisanSetu AI Decision Engine & Dispatch Advisor (Customer Perspective: Top 3 Fast Cash & Zero Waste) */}
+      {selectedLot && options.length > 0 && (
+        <DecisionAssistantPanel
+          lot={selectedLot}
+          options={options}
+          onSelectOption={handleSelectOptionFromAssistant}
+          onOpenRoute={handleOpenRouteFromAssistant}
+        />
+      )}
 
       {/* Multi-Dimensional Filter Navigation */}
       <div className="space-y-2">
@@ -342,6 +364,7 @@ export const NetRealisationMatrix: React.FC = () => {
               return (
                 <div
                   key={opt.id}
+                  id={`option-card-${opt.id}`}
                   className={`rounded-2xl border p-5 flex flex-col justify-between transition-all duration-200 relative ${
                     isWinner
                       ? 'bg-gradient-to-b from-emerald-50/80 via-white to-emerald-50/40 border-emerald-400 ring-2 ring-emerald-600/20 shadow-md'
@@ -991,6 +1014,31 @@ export const NetRealisationMatrix: React.FC = () => {
           All net-realisation deductions comply with the Maharashtra Agricultural Produce Marketing (Development and Regulation) Act and e-NAM uniform settlement principles. Direct farmgate sales to licensed processors legally bypass APMC market fees (saving 1.05% cess + weighing/hamali deductions), passing full value back into the farmer's verified bank account.
         </p>
       </div>
+
+      {/* Farmer Next Step Callout */}
+      {role === 'FARMER' && (
+        <div className="bg-gradient-to-r from-emerald-800 to-emerald-950 text-white rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
+          <div>
+            <div className="text-[11px] font-bold text-emerald-300 uppercase tracking-wider mb-1">
+              पायरी २ पूर्ण झाली? (Completed Step 2?)
+            </div>
+            <h4 className="text-base font-bold font-serif">
+              आता थेट खरेदीदारांशी सौदा करण्यासाठी शेतमाल जोडा (List Produce & Connect)
+            </h4>
+            <p className="text-xs text-emerald-100/80 mt-0.5 max-w-2xl">
+              आपल्या पिकाची नोंद करा, प्रमाणित खरेदीदारांकडून थेट बोली मिळवा आणि मध्यस्थांशिवाय नफा सुरक्षित करा.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setActiveTab('lots')}
+            className="px-5 py-2.5 rounded-xl bg-white text-emerald-900 hover:bg-emerald-50 text-xs font-bold transition-all shadow-sm flex items-center gap-2 shrink-0 cursor-pointer"
+          >
+            <span>पुढील पायरी ३: शेतमाल जोडा व खरेदीदार बघा</span>
+            <ArrowRight className="w-4 h-4 text-emerald-700" />
+          </button>
+        </div>
+      )}
 
       {/* Google Route Modal */}
       {selectedRouteOption && (

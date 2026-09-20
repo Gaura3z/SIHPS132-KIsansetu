@@ -15,6 +15,8 @@ import {
   Navigation,
   ExternalLink,
   Compass,
+  PackageCheck,
+  MessageSquareDiff,
 } from 'lucide-react';
 import { fetchProduceLots, fetchFarmerMatches, createOffer } from '../../services/api.js';
 import { MatchResult, ProduceLot } from '../../types.js';
@@ -102,6 +104,36 @@ export const BuyerDiscoveryView: React.FC = () => {
             </select>
           </div>
         )}
+      </div>
+
+      {/* Stage 3 Sub-Navigation Tabs */}
+      <div className="flex flex-wrap items-center gap-2 p-1.5 bg-slate-100/80 border border-slate-200/80 rounded-xl w-fit">
+        <button
+          type="button"
+          onClick={() => setActiveTab('lots')}
+          className="px-3 py-1.5 rounded-lg text-slate-700 hover:bg-white hover:text-slate-900 font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-all"
+        >
+          <PackageCheck className="w-3.5 h-3.5 text-slate-500" />
+          <span>१. माझा शेतमाल ({lots.length})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('matches')}
+          className="px-3 py-1.5 rounded-lg bg-emerald-700 text-white font-bold text-xs shadow-xs flex items-center gap-1.5 cursor-pointer"
+        >
+          <Search className="w-3.5 h-3.5 text-white" />
+          <span>२. खरेदीदार शोध ({matches.length})</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={() => setActiveTab('offers')}
+          className="px-3 py-1.5 rounded-lg text-slate-700 hover:bg-white hover:text-slate-900 font-semibold text-xs flex items-center gap-1.5 cursor-pointer transition-all"
+        >
+          <MessageSquareDiff className="w-3.5 h-3.5 text-slate-500" />
+          <span>३. आलेले प्रस्ताव (Offers & Bids)</span>
+        </button>
       </div>
 
       {requestSuccess && (
@@ -319,6 +351,29 @@ export const BuyerDiscoveryView: React.FC = () => {
             </div>
           </div>
         ))}
+      </div>
+
+      {/* Farmer Next Step Callout */}
+      <div className="bg-gradient-to-r from-emerald-800 to-emerald-950 text-white rounded-2xl p-5 sm:p-6 shadow-xs flex flex-col sm:flex-row items-center justify-between gap-4">
+        <div>
+          <div className="text-[11px] font-bold text-emerald-300 uppercase tracking-wider mb-1">
+            पायरी ३ पूर्ण झाली? (Completed Step 3?)
+          </div>
+          <h4 className="text-base font-bold font-serif">
+            आता झालेला सौदा व बँक पेमेंट तपासा (Track Deals & Escrow Payment)
+          </h4>
+          <p className="text-xs text-emerald-100/80 mt-0.5 max-w-2xl">
+            खरेदीदाराने मंजूर केलेला सौदा, वाहनाचे थेट लोकेशन आणि बँकेतील सुरक्षित एस्क्रो पेमेंट तपासा.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => setActiveTab('deals')}
+          className="px-5 py-2.5 rounded-xl bg-white text-emerald-900 hover:bg-emerald-50 text-xs font-bold transition-all shadow-sm flex items-center gap-2 shrink-0 cursor-pointer"
+        >
+          <span>पुढील पायरी ४: सौदा व पेमेंट तपासा</span>
+          <ArrowRight className="w-4 h-4 text-emerald-700" />
+        </button>
       </div>
 
       {/* Google Route & Distance Modal */}
