@@ -450,6 +450,7 @@ export interface NetRealisationOption {
   channelType: 'DIRECT_BUYER' | 'APMC_MANDI' | 'FPO_AGGREGATION' | 'STORAGE_HOLD_30D';
   channelName: string;
   buyerOrMarketName: string;
+  referenceEntityId?: string;
   locationName: string;
   distanceKm: number;
   grossPricePerQtl: number;

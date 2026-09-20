@@ -174,7 +174,7 @@ export const DisputeGrievanceView: React.FC = () => {
           <div className="space-y-1.5">
             <div className="flex items-center gap-2 flex-wrap">
               <span className="bg-emerald-600/90 text-white text-[11px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider">
-                SIH 26132 Mandatory Resolution Desk
+                Statutory Grievance Redressal Desk
               </span>
               <span className="text-xs text-slate-300">
                 Maharashtra Agricultural Produce Marketing (Regulation) Act 1963

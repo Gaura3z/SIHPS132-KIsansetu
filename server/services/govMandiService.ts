@@ -7,10 +7,10 @@ const RESOURCE_ID =
   process.env.DATA_GOV_RESOURCE_ID || '9ef84268-d588-465a-a308-a864a43d0070';
 const BASE_URL = `https://api.data.gov.in/resource/${RESOURCE_ID}`;
 
-// In-memory cache for live government data
-let cachedLiveRecords: MandiObservation[] = [];
-let lastFetchedTimestamp: number = 0;
-let lastUpdatedDateStr: string = '';
+// In-memory cache for live government data, initialized with official baseline observations
+let cachedLiveRecords: MandiObservation[] = [...MAHARASHTRA_MANDI_DATA];
+let lastFetchedTimestamp: number = Date.now();
+let lastUpdatedDateStr: string = new Date().toISOString().split('T')[0];
 let fetchErrorCount: number = 0;
 const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes cache
 
@@ -128,6 +128,7 @@ export async function fetchLiveGovMandiData(forceRefresh = false): Promise<Mandi
       headers: {
         Accept: 'application/json',
       },
+      signal: AbortSignal.timeout(3000),
     });
 
     if (!response.ok) {

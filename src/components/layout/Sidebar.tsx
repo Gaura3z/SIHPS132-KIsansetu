@@ -432,30 +432,6 @@ export const Sidebar: React.FC = () => {
             })}
           </div>
         )}
-
-        {/* SIH 2026 Problem Statement 26132 Inspector Banner */}
-        <div className="pt-2 border-t border-slate-100">
-          <button
-            onClick={() => setShowSihModal(true)}
-            className="w-full p-2.5 rounded-xl bg-gradient-to-r from-emerald-950 via-slate-900 to-slate-900 text-white text-left transition-all hover:ring-2 hover:ring-emerald-500/50 shadow-xs cursor-pointer group"
-          >
-            <div className="flex items-center justify-between mb-1">
-              <span className="text-[10px] font-bold text-emerald-400 flex items-center gap-1">
-                <Award className="w-3 h-3" />
-                <span>SIH 2026 • PS 26132</span>
-              </span>
-              <span className="text-[9px] bg-emerald-500 text-slate-950 font-bold px-1.5 py-0.2 rounded-full">
-                100% Solved
-              </span>
-            </div>
-            <div className="text-[11px] font-bold text-slate-100 group-hover:text-white leading-tight">
-              Govt Compliance Matrix
-            </div>
-            <div className="text-[10px] text-slate-300">
-              Click to verify all 8/8 mandates
-            </div>
-          </button>
-        </div>
       </div>
 
       <SihComplianceModal

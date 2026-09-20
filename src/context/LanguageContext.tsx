@@ -127,7 +127,7 @@ const translations: Record<AppLanguage, Translations> = {
     // Brand & TopBar
     appName: 'KisanSetu',
     appTagline: 'Strengthening Market Linkages & Transparent Price Discovery for Farmers',
-    sihBadge: 'SIH 2026 • PS SIH26132',
+    sihBadge: 'Agri Trade Portal',
     rainLabel: 'Rain Risk',
     voiceAssistantBtn: 'Farmer Friend AI',
     voiceAssistantSub: 'Voice Assistant',
@@ -246,7 +246,7 @@ const translations: Record<AppLanguage, Translations> = {
     // Brand & TopBar
     appName: 'किसानसेतु',
     appTagline: 'शेतकऱ्यांसाठी थेट बाजारपेठ, पारदर्शक भाव आणि खात्रीशीर बँक पेमेंट',
-    sihBadge: 'स्मार्ट इंडिया हॅकाथॉन २०२६ • PS SIH26132',
+    sihBadge: 'कृषी पणन मंच',
     rainLabel: 'पाऊस शक्यता',
     voiceAssistantBtn: 'शेतकरी मित्र AI',
     voiceAssistantSub: 'ध्वनी सहाय्यक',

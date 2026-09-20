@@ -25,6 +25,7 @@ import {
   DollarSign,
   Droplets,
   Wind,
+  Lock,
 } from 'lucide-react';
 import { NetRealisationOption, ProduceLot, WeatherCondition } from '../../types.js';
 import { fetchDistrictWeather, assessProduceTransitWeatherRisk } from '../../services/weatherService.js';
@@ -35,6 +36,7 @@ interface DecisionAssistantPanelProps {
   options: NetRealisationOption[];
   onSelectOption: (optionId: string) => void;
   onOpenRoute: (option: NetRealisationOption) => void;
+  onProceedWithOption?: (option: NetRealisationOption) => void;
 }
 
 interface SmartPick {
@@ -65,6 +67,7 @@ export const DecisionAssistantPanel: React.FC<DecisionAssistantPanelProps> = ({
   options,
   onSelectOption,
   onOpenRoute,
+  onProceedWithOption,
 }) => {
   const [weather, setWeather] = useState<WeatherCondition | null>(null);
   const [weatherLoading, setWeatherLoading] = useState<boolean>(true);
@@ -318,14 +321,14 @@ export const DecisionAssistantPanel: React.FC<DecisionAssistantPanelProps> = ({
               <Bot className="w-5 h-5 text-emerald-300" />
             </div>
             <h2 className="text-xl font-bold font-serif text-white tracking-tight">
-              KisanSetu AI Decision Engine & Dispatch Advisor
+              Your True Take-Home Bank Payout
             </h2>
             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
-              Customer Perspective Optimization
+              Best Profit Comparison
             </span>
           </div>
           <p className="text-xs text-slate-300">
-            Synthesizes 27+ market options against your {lot.crop} lot: eliminates crop spoilage, avoids long mandi queues, and secures top bank payouts.
+            Comparing all selling channels against your {lot.crop} lot: eliminates crop spoilage, avoids mandi queues, and secures guaranteed bank payouts.
           </p>
         </div>
 
@@ -471,8 +474,52 @@ export const DecisionAssistantPanel: React.FC<DecisionAssistantPanelProps> = ({
                     </div>
                   </div>
 
+                  {/* Customer Priority Value Highlights */}
+                  <div className="my-3 space-y-2">
+                    {/* Box 1: 1-Hour Delivery / Short Transit */}
+                    <div className="p-2 rounded-lg bg-amber-950/40 border border-amber-500/50 text-amber-200 flex items-center gap-2 shadow-2xs">
+                      <Zap className="w-4 h-4 text-amber-400 shrink-0" />
+                      <div className="leading-tight">
+                        <span className="font-bold text-amber-300 block text-xs">
+                          ⚡ 1-Hour Delivery / Short Transit
+                        </span>
+                        <span className="text-[10px] text-amber-200/80">
+                          {pick.option.channelType === 'DIRECT_BUYER'
+                            ? 'Instant vehicle assignment • Zero waiting at gate • No crop spoilage'
+                            : 'Direct electronic gate pass • Skip auction queue • Safe transit'}
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Box 2: Same-Day Bank Settlement */}
+                    <div className="p-2 rounded-lg bg-emerald-950/50 border border-emerald-500/50 text-emerald-200 flex items-center gap-2 shadow-2xs">
+                      <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                      <div className="leading-tight">
+                        <span className="font-bold text-emerald-300 block text-xs">
+                          💳 Same-Day Bank Settlement
+                        </span>
+                        <span className="text-[10px] text-emerald-200/80">
+                          Guaranteed direct money in the bank within 24h
+                        </span>
+                      </div>
+                    </div>
+
+                    {/* Box 3: 100% Escrow Protected & Digital Weight */}
+                    <div className="p-2 rounded-lg bg-cyan-950/50 border border-cyan-500/50 text-cyan-200 flex items-center gap-2 shadow-2xs">
+                      <Lock className="w-4 h-4 text-cyan-400 shrink-0" />
+                      <div className="leading-tight">
+                        <span className="font-bold text-cyan-300 block text-xs">
+                          🔒 100% Escrow Protected & Digital Weight
+                        </span>
+                        <span className="text-[10px] text-cyan-200/80">
+                          Zero payment default risk • Digital weighbridge calibrated
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+
                   {/* Why this stops waste */}
-                  <div className="space-y-1.5 text-xs text-slate-300">
+                  <div className="space-y-1 text-xs text-slate-300 bg-slate-900/50 p-2 rounded-lg border border-slate-700/50">
                     <div className="flex items-center gap-1.5 text-emerald-300 text-[11px] font-semibold">
                       <Clock className="w-3.5 h-3.5 shrink-0" />
                       <span>{pick.estimatedTimeline}</span>
@@ -484,25 +531,43 @@ export const DecisionAssistantPanel: React.FC<DecisionAssistantPanelProps> = ({
                 </div>
 
                 {/* Actions */}
-                <div className="pt-3 mt-3 border-t border-slate-700/70 flex items-center gap-2">
+                <div className="pt-3 mt-3 border-t border-slate-700/70 space-y-2">
                   <button
                     type="button"
-                    onClick={() => onSelectOption(pick.option.id)}
-                    className="flex-1 py-1.5 px-2.5 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-colors flex items-center justify-center gap-1 cursor-pointer"
+                    onClick={() => {
+                      if (onProceedWithOption) {
+                        onProceedWithOption(pick.option);
+                      } else {
+                        onSelectOption(pick.option.id);
+                      }
+                    }}
+                    className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-bold transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer ring-1 ring-emerald-400/40"
                   >
-                    <span>Inspect Option</span>
-                    <ArrowRight className="w-3 h-3" />
+                    <span>Go with this Option (Proceed)</span>
+                    <ArrowRight className="w-3.5 h-3.5" />
                   </button>
 
-                  <button
-                    type="button"
-                    onClick={() => onOpenRoute(pick.option)}
-                    className="py-1.5 px-2.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-semibold transition-colors flex items-center gap-1 cursor-pointer"
-                    title="Calculate Google Maps driving route & freight"
-                  >
-                    <Navigation className="w-3.5 h-3.5 text-emerald-400" />
-                    <span className="hidden sm:inline">Route</span>
-                  </button>
+                  <div className="flex items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => onSelectOption(pick.option.id)}
+                      className="flex-1 py-1.5 px-2.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                      title="Explain the 8 Farmer Inquiries breakdown"
+                    >
+                      <HelpCircle className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>8 Questions</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => onOpenRoute(pick.option)}
+                      className="py-1.5 px-2.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
+                      title="Calculate Google Maps driving route & freight"
+                    >
+                      <Navigation className="w-3.5 h-3.5 text-emerald-400" />
+                      <span>Route</span>
+                    </button>
+                  </div>
                 </div>
               </div>
             );

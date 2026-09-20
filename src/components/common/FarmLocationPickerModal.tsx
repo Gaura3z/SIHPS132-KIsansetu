@@ -277,25 +277,25 @@ export const FarmLocationPickerModal: React.FC<FarmLocationPickerModalProps> = (
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/70 backdrop-blur-xs animate-in fade-in duration-200">
-      <div className="bg-white w-full max-w-3xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col max-h-[92vh]">
+      <div className="bg-white w-full max-w-3xl rounded-2xl shadow-2xl border border-slate-200 overflow-hidden flex flex-col h-[92vh] max-h-[720px]">
         {/* Header - Matching Image 3 Green Header */}
-        <div className="bg-emerald-700 px-5 py-4 text-white flex items-center justify-between shadow-xs">
+        <div className="bg-emerald-700 px-5 py-3.5 text-white flex items-center justify-between shadow-xs shrink-0">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-full bg-white/20 flex items-center justify-center shrink-0">
               <MapPin className="w-5 h-5 text-red-300 fill-red-500" />
             </div>
             <div>
-              <h2 className="text-lg font-bold font-serif leading-tight">
+              <h2 className="text-base sm:text-lg font-bold font-serif leading-tight">
                 Select Farm Location
               </h2>
-              <p className="text-xs text-emerald-100 font-sans mt-0.5">
+              <p className="text-[11px] sm:text-xs text-emerald-100 font-sans mt-0.5">
                 Click anywhere on the map or drag the pin to set your exact farm location.
               </p>
             </div>
           </div>
           <button
             onClick={onClose}
-            className="w-8 h-8 rounded-full bg-emerald-800/80 hover:bg-emerald-800 flex items-center justify-center text-white transition-colors cursor-pointer"
+            className="w-8 h-8 rounded-full bg-emerald-800/80 hover:bg-emerald-800 flex items-center justify-center text-white transition-colors cursor-pointer shrink-0"
             aria-label="Close"
           >
             <X className="w-4 h-4" />
@@ -303,7 +303,7 @@ export const FarmLocationPickerModal: React.FC<FarmLocationPickerModalProps> = (
         </div>
 
         {/* Search Bar & GPS Trigger Strip */}
-        <div className="p-3.5 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row items-center gap-2.5">
+        <div className="p-3 sm:p-3.5 bg-slate-50 border-b border-slate-200 flex flex-col sm:flex-row items-center gap-2.5 shrink-0">
           <form onSubmit={handleSearchSubmit} className="relative flex-1 w-full">
             <Search className="w-4 h-4 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
             <input
@@ -332,7 +332,7 @@ export const FarmLocationPickerModal: React.FC<FarmLocationPickerModalProps> = (
         </div>
 
         {/* Map Container Area */}
-        <div className="relative flex-1 min-h-[360px] sm:min-h-[400px] w-full bg-slate-100">
+        <div className="relative flex-1 min-h-[220px] w-full bg-slate-100 overflow-hidden">
           <div ref={mapContainerRef} className="absolute inset-0 w-full h-full" />
 
           {loadingMap && (
@@ -351,22 +351,42 @@ export const FarmLocationPickerModal: React.FC<FarmLocationPickerModalProps> = (
             </div>
           )}
 
-          {/* Map Overlay Helper Pill */}
+          {/* Map Top-Right Helper Pill */}
           <div className="absolute top-3 right-3 z-10 pointer-events-none hidden sm:block">
             <span className="px-3 py-1.5 rounded-lg bg-slate-900/80 text-white text-[11px] font-medium backdrop-blur-xs shadow-md">
               📍 Click map or drag pin to position
             </span>
           </div>
+
+          {/* Floating In-Map Direct Confirm Button - Always visible regardless of viewport height */}
+          <div className="absolute bottom-3 left-3 right-3 z-10 flex items-center justify-between gap-2 p-2.5 rounded-xl bg-white/95 backdrop-blur-md border border-slate-200/90 shadow-lg sm:hidden">
+            <div className="min-w-0 flex-1">
+              <span className="text-[10px] uppercase font-bold text-emerald-700 block truncate">
+                {detectedDistrict} {detectedVillage ? `• ${detectedVillage}` : ''}
+              </span>
+              <span className="text-[11px] text-slate-700 font-medium block truncate">
+                {formattedAddress || 'Selected Pin Location'}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={handleConfirm}
+              className="px-3.5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-lg shadow-sm flex items-center gap-1.5 shrink-0 cursor-pointer"
+            >
+              <Check className="w-4 h-4" />
+              <span>Confirm</span>
+            </button>
+          </div>
         </div>
 
-        {/* Bottom Status & Confirmation Bar - Matching Image 3 */}
-        <div className="p-4 bg-white border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3">
+        {/* Bottom Status & Confirmation Bar - Always visible & pinned */}
+        <div className="p-3 sm:p-4 bg-white border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3 shrink-0 z-20 shadow-md">
           <div className="w-full sm:w-auto">
             <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-[11px] font-bold uppercase tracking-wider font-mono">
               <MapPin className="w-3 h-3 text-emerald-700" />
               <span>DETECTED DISTRICT: {detectedDistrict.toUpperCase()}</span>
             </div>
-            <p className="text-xs text-slate-600 font-medium mt-1 truncate max-w-md">
+            <p className="text-xs text-slate-700 font-semibold mt-1 truncate max-w-md">
               {formattedAddress}
             </p>
             <span className="text-[10px] text-slate-400 font-mono block">
@@ -385,10 +405,10 @@ export const FarmLocationPickerModal: React.FC<FarmLocationPickerModalProps> = (
             <button
               type="button"
               onClick={handleConfirm}
-              className="flex-1 sm:flex-initial px-5 py-2 bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold rounded-xl transition-all shadow-sm flex items-center justify-center gap-1.5 cursor-pointer"
+              className="flex-1 sm:flex-initial px-5 py-2.5 bg-emerald-700 hover:bg-emerald-800 active:bg-emerald-900 text-white text-xs font-bold rounded-xl transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer ring-2 ring-emerald-600/30"
             >
               <Check className="w-4 h-4" />
-              <span>Confirm Location</span>
+              <span>Confirm & Add This Location</span>
             </button>
           </div>
         </div>

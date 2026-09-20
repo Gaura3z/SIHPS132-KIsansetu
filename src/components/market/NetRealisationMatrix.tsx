@@ -59,7 +59,13 @@ const CATEGORY_FILTERS: CategoryFilter[] = [
 ];
 
 export const NetRealisationMatrix: React.FC = () => {
-  const { setActiveTab, role } = useAuth();
+  const {
+    setActiveTab,
+    role,
+    setSelectedTargetWarehouseId,
+    setSelectedTargetBuyerId,
+    setSelectedTargetMandiName,
+  } = useAuth();
   const { language, t, formatNumber } = useLanguage();
   const [lots, setLots] = useState<ProduceLot[]>([]);
   const [selectedLotId, setSelectedLotId] = useState<string>('');
@@ -171,6 +177,24 @@ export const NetRealisationMatrix: React.FC = () => {
     setSelectedRouteOption(opt);
   };
 
+  const handleProceedWithOption = (opt: NetRealisationOption) => {
+    if (opt.channelType === 'STORAGE_HOLD_30D') {
+      setSelectedTargetWarehouseId(opt.referenceEntityId || opt.buyerOrMarketName);
+      setActiveTab('storage');
+    } else if (opt.channelType === 'DIRECT_BUYER') {
+      setSelectedTargetBuyerId(opt.referenceEntityId || opt.buyerOrMarketName);
+      setActiveTab('matches');
+    } else if (opt.channelType === 'APMC_MANDI') {
+      setSelectedTargetMandiName(opt.buyerOrMarketName);
+      setActiveTab('market');
+    } else if (opt.channelType === 'FPO_AGGREGATION') {
+      setSelectedTargetBuyerId(opt.buyerOrMarketName);
+      setActiveTab('matches');
+    } else {
+      setActiveTab('deals');
+    }
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in duration-300 pb-12">
       {/* Header & Produce Lot Selector */}
@@ -178,14 +202,14 @@ export const NetRealisationMatrix: React.FC = () => {
         <div>
           <div className="flex items-center gap-2 mb-1">
             <h1 className="text-2xl font-bold font-serif text-slate-900 tracking-tight">
-              Recommendation Engine & Net-Realisation Matrix
+              Your True Take-Home Bank Payout
             </h1>
             <Badge variant="emerald" size="sm">
-              Deterministic Architecture
+              Highest In-Pocket Returns
             </Badge>
           </div>
           <p className="text-xs text-slate-500">
-            Evaluating all eligible selling channels: Direct Institutional Buyers, APMC Mandis, FPOs & Scientific Storage.
+            Compare all selling channels: Direct Corporate Buyers, APMC Mandis, FPOs & Scientific Storage.
           </p>
         </div>
 
@@ -208,21 +232,20 @@ export const NetRealisationMatrix: React.FC = () => {
         )}
       </div>
 
-      {/* The KisanSetu Axiom Callout */}
+      {/* True Bank Payout Guarantee Callout */}
       <div className="bg-slate-900 text-white rounded-2xl p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-5">
         <div className="space-y-1.5">
           <div className="flex items-center gap-2">
             <Scale className="w-5 h-5 text-emerald-400" />
             <span className="text-xs uppercase font-bold tracking-wider text-emerald-400">
-              The KisanSetu Axiom
+              True Bank Payout Guarantee
             </span>
           </div>
           <h2 className="text-lg font-bold font-serif text-white">
-            "Gross mandi price is an illusion. What enters your bank account is the only reality."
+            "Gross mandi rates hide high cuts. What enters your bank account is what counts."
           </h2>
           <p className="text-xs text-slate-300 max-w-3xl leading-relaxed">
-            Formula: <span className="font-mono text-emerald-300 font-semibold">Expected Net Realisation = Gross Offer - Transport Freight - Storage Tariff - (APMC Cess + Hamali + Weighing)</span>.
-            We score every option based on true in-pocket payout, logistics feasibility, demand certainty, and buyer trust.
+            We calculate your real in-pocket earnings by subtracting transport freight, APMC cess, unloading (hamali), and weighing costs beforehand. Every buyer and mandi is ranked by actual money credited to you.
           </p>
         </div>
 
@@ -249,6 +272,7 @@ export const NetRealisationMatrix: React.FC = () => {
           options={options}
           onSelectOption={handleSelectOptionFromAssistant}
           onOpenRoute={handleOpenRouteFromAssistant}
+          onProceedWithOption={handleProceedWithOption}
         />
       )}
 
@@ -552,12 +576,7 @@ export const NetRealisationMatrix: React.FC = () => {
                     </button>
 
                     <button
-                      onClick={() => {
-                        if (opt.channelType === 'DIRECT_BUYER') setActiveTab('matches');
-                        else if (opt.channelType === 'STORAGE_HOLD_30D') setActiveTab('storage');
-                        else if (opt.channelType === 'APMC_MANDI') setActiveTab('transport');
-                        else setActiveTab('deals');
-                      }}
+                      onClick={() => handleProceedWithOption(opt)}
                       className={`w-full py-2.5 px-3 rounded-xl text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 ${
                         isWinner
                           ? 'bg-emerald-700 hover:bg-emerald-800 text-white'
@@ -867,12 +886,22 @@ export const NetRealisationMatrix: React.FC = () => {
               </div>
             )}
 
-            <div className="flex justify-end pt-3 border-t border-slate-100">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-3 border-t border-slate-200">
               <button
                 onClick={() => setInspectingOption(null)}
-                className="px-4 py-2 bg-slate-800 text-white font-bold text-xs rounded-xl hover:bg-slate-900 transition-colors"
+                className="px-4 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 font-semibold text-xs rounded-xl transition-colors cursor-pointer text-center"
               >
                 Close Breakdown
+              </button>
+              <button
+                onClick={() => {
+                  const target = inspectingOption;
+                  setInspectingOption(null);
+                  handleProceedWithOption(target);
+                }}
+                className="px-5 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs rounded-xl shadow-md flex items-center justify-center gap-2 transition-all cursor-pointer ring-2 ring-emerald-600/30"
+              >
+                <span>Go with this Option & Proceed →</span>
               </button>
             </div>
           </div>

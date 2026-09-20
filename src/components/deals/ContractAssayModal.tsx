@@ -52,7 +52,7 @@ export const ContractAssayModal: React.FC<ContractAssayModalProps> = ({
         <div className="bg-slate-900 text-white px-6 py-3.5 flex items-center justify-between print:hidden">
           <div className="flex items-center gap-2 text-xs">
             <span className="bg-emerald-600 text-white font-bold px-2 py-0.5 rounded text-[10px] uppercase">
-              SIH 26132 Verified Record
+              Legally Binding Verified Record
             </span>
             <span className="text-slate-300 font-mono">
               Ref: MAHA-AGRI-REC-{deal.dealNumber}

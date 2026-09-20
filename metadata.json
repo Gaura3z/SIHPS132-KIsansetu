@@ -1,6 +1,6 @@
 {
   "name": "KisanSetu",
-  "description": "Strengthening market linkages, verified buyer discovery, deterministic price discovery and net-realisation comparison for farmers (SIH 2026 • PS SIH26132 • Government of Maharashtra).",
+  "description": "Strengthening market linkages, verified buyer discovery, transparent price discovery, and net-realisation comparison for farmers across Maharashtra.",
   "requestFramePermissions": ["microphone", "geolocation"],
   "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
 }

@@ -111,7 +111,7 @@ export const TopBar: React.FC = () => {
                   <span className="text-emerald-700">{language === 'mr' ? 'सेतु' : 'Setu'}</span>
                 </span>
                 <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200">
-                  {t.sihBadge}
+                  {language === 'mr' ? 'कृषी पणन मंच' : 'Agri Trade Portal'}
                 </span>
               </div>
               <p className="text-[11px] text-slate-500 hidden sm:block">
@@ -204,19 +204,6 @@ export const TopBar: React.FC = () => {
               <span className="hidden sm:inline">{t.voiceAssistantBtn}</span>
               <span className="text-[11px] text-emerald-600 font-normal hidden md:inline">
                 • {t.voiceAssistantSub}
-              </span>
-            </button>
-
-            {/* SIH 2026 Problem Statement Compliance Matrix Button */}
-            <button
-              onClick={() => setSihModalOpen(true)}
-              className="hidden lg:flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl bg-gradient-to-r from-emerald-950 via-slate-900 to-slate-900 text-white border border-emerald-700/60 text-xs font-bold shadow-2xs hover:ring-2 hover:ring-emerald-500/50 transition-all cursor-pointer"
-              title="SIH 2026 Problem Statement 26132 Compliance Matrix"
-            >
-              <Award className="w-3.5 h-3.5 text-emerald-400" />
-              <span>SIH 26132</span>
-              <span className="bg-emerald-500 text-slate-950 px-1.5 py-0.2 rounded-full text-[9px] font-extrabold">
-                8/8 Done
               </span>
             </button>
 

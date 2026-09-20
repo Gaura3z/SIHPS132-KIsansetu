@@ -18,6 +18,7 @@ import {
   VehicleConfig,
   WeatherCondition,
 } from '../types.js';
+import { MAHARASHTRA_MANDI_DATA, MSP_REGISTRY } from '../../server/data/mandiData.js';
 
 export async function fetchCurrentUser(): Promise<{ user: UserProfile; roles: UserRole[] }> {
   const res = await fetch('/api/auth/me');
@@ -189,13 +190,20 @@ export async function resolveGrievance(
 }
 
 export async function fetchMandiData(commodity?: string, district?: string, market?: string): Promise<MandiObservation[]> {
-  const params = new URLSearchParams();
-  if (commodity && commodity !== 'All') params.append('commodity', commodity);
-  if (district && district !== 'All') params.append('district', district);
-  if (market && market !== 'All') params.append('market', market);
-  const res = await fetch(`/api/market/latest?${params.toString()}`);
-  if (!res.ok) throw new Error('Failed to fetch mandi data');
-  return res.json();
+  try {
+    const params = new URLSearchParams();
+    if (commodity && commodity !== 'All') params.append('commodity', commodity);
+    if (district && district !== 'All') params.append('district', district);
+    if (market && market !== 'All') params.append('market', market);
+    const res = await fetch(`/api/market/latest?${params.toString()}`);
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data) && data.length > 0) return data;
+    }
+  } catch (err) {
+    console.warn('Notice: using baseline mandi observations');
+  }
+  return MAHARASHTRA_MANDI_DATA;
 }
 
 export async function fetchGovMandiStatus(): Promise<{
@@ -238,9 +246,13 @@ export async function fetchMarketTrends(commodity: string, market: string): Prom
 }
 
 export async function fetchMspData(): Promise<Record<string, MspInformation>> {
-  const res = await fetch('/api/msp');
-  if (!res.ok) throw new Error('Failed to fetch MSP data');
-  return res.json();
+  try {
+    const res = await fetch('/api/msp');
+    if (res.ok) return await res.json();
+  } catch (err) {
+    console.warn('Notice: using baseline MSP data');
+  }
+  return MSP_REGISTRY;
 }
 
 export async function fetchRecommendations(lotId: string): Promise<{

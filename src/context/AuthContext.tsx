@@ -17,6 +17,12 @@ interface AuthContextType {
   setAssistantModalOpen: (open: boolean) => void;
   isAssistantOpen: boolean;
   setIsAssistantOpen: (open: boolean) => void;
+  selectedTargetWarehouseId: string | null;
+  setSelectedTargetWarehouseId: (id: string | null) => void;
+  selectedTargetBuyerId: string | null;
+  setSelectedTargetBuyerId: (id: string | null) => void;
+  selectedTargetMandiName: string | null;
+  setSelectedTargetMandiName: (name: string | null) => void;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
@@ -29,6 +35,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [currentDistrict, setCurrentDistrict] = useState<string>('Nashik');
   const [activeTab, setActiveTab] = useState<string>('dashboard');
   const [assistantModalOpen, setAssistantModalOpen] = useState<boolean>(false);
+  const [selectedTargetWarehouseId, setSelectedTargetWarehouseId] = useState<string | null>(null);
+  const [selectedTargetBuyerId, setSelectedTargetBuyerId] = useState<string | null>(null);
+  const [selectedTargetMandiName, setSelectedTargetMandiName] = useState<string | null>(null);
 
   const changeDistrict = async (newDistrict: string) => {
     if (!newDistrict || newDistrict === 'All') return;
@@ -109,6 +118,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setAssistantModalOpen,
         isAssistantOpen: assistantModalOpen,
         setIsAssistantOpen: setAssistantModalOpen,
+        selectedTargetWarehouseId,
+        setSelectedTargetWarehouseId,
+        selectedTargetBuyerId,
+        setSelectedTargetBuyerId,
+        selectedTargetMandiName,
+        setSelectedTargetMandiName,
       }}
     >
       {children}

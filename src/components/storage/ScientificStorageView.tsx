@@ -36,7 +36,7 @@ import { useAuth } from '../../context/AuthContext.js';
 
 export const ScientificStorageView: React.FC = () => {
   const { language, t, formatNumber } = useLanguage();
-  const { user } = useAuth();
+  const { user, selectedTargetWarehouseId, setSelectedTargetWarehouseId } = useAuth();
   const [facilities, setFacilities] = useState<StorageFacility[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncMetadata, setSyncMetadata] = useState<{
@@ -96,6 +96,27 @@ export const ScientificStorageView: React.FC = () => {
   useEffect(() => {
     loadData();
   }, [districtFilter]);
+
+  // Auto-open and select recommended warehouse when arriving from Decision Assistant
+  useEffect(() => {
+    if (selectedTargetWarehouseId && facilities.length > 0) {
+      const target = selectedTargetWarehouseId.toLowerCase();
+      const matched = facilities.find(
+        (f) =>
+          f.id.toLowerCase() === target ||
+          f.name.toLowerCase().includes(target) ||
+          target.includes(f.name.toLowerCase()) ||
+          (f.taluka && target.includes(f.taluka.toLowerCase())) ||
+          (f.address && target.includes(f.address.toLowerCase())) ||
+          (f.district && target.includes(f.district.toLowerCase()))
+      ) || facilities[0];
+
+      if (matched) {
+        setBookingFacility(matched);
+        setSelectedTargetWarehouseId(null);
+      }
+    }
+  }, [selectedTargetWarehouseId, facilities]);
 
   const handleManualSync = async () => {
     try {
@@ -171,18 +192,20 @@ export const ScientificStorageView: React.FC = () => {
         <div>
           <div className="flex items-center gap-2 mb-1">
             <h1 className="text-2xl font-bold font-serif text-slate-900 tracking-tight">
-              {t.warehouseTitle}
+              {language === 'mr' ? 'शासकीय वखार व शीतगृह सुविधा' : 'Warehouses & Cold Storage'}
             </h1>
             <Badge variant="emerald" size="sm">
-              {t.warehouseBadge}
+              {language === 'mr' ? 'थेट जागा उपलब्धता' : 'Verified Capacity'}
             </Badge>
           </div>
           <p className="text-xs text-slate-500">
-            {t.warehouseDesc}
+            {language === 'mr'
+              ? 'जवळचे शासकीय गोदामे, रिकामी जागा, मासिक भाडे दर आणि e-NWR बँक तारण कर्ज सुविधा.'
+              : 'Find nearby accredited warehouses, check remaining space, monthly rent, and book storage with instant pledge loans.'}
           </p>
         </div>
 
-        {/* Sync Controls */}
+        {/* Action Controls */}
         <div className="flex items-center gap-2 shrink-0">
           <button
             onClick={handleManualSync}
@@ -190,50 +213,8 @@ export const ScientificStorageView: React.FC = () => {
             className="px-3.5 py-2 rounded-xl bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 text-xs font-semibold flex items-center gap-1.5 shadow-2xs transition-all disabled:opacity-60 cursor-pointer"
           >
             <RefreshCw className={`w-3.5 h-3.5 text-emerald-600 ${isSyncing ? 'animate-spin' : ''}`} />
-            <span>{isSyncing ? (language === 'mr' ? 'अपडेट होत आहे...' : 'Refreshing...') : (language === 'mr' ? 'MSWC सिंक करा' : 'Refresh MSWC Snapshot')}</span>
+            <span>{isSyncing ? (language === 'mr' ? 'अपडेट होत आहे...' : 'Refreshing...') : (language === 'mr' ? 'नवीन माहिती मिळवा' : 'Refresh Warehouses')}</span>
           </button>
-        </div>
-      </div>
-
-      {/* Latest Available MSWC Data Transparency Banner */}
-      <div className="bg-emerald-50/80 border border-emerald-200 rounded-2xl p-4 flex flex-col md:flex-row items-start md:items-center justify-between gap-3 text-xs">
-        <div className="flex items-start gap-3">
-          <div className="p-2 rounded-xl bg-emerald-100 text-emerald-800 shrink-0 mt-0.5 md:mt-0">
-            <Building2 className="w-4 h-4" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="font-bold text-emerald-950">
-                {t.liveDataStatus}
-              </span>
-              <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-200/80 text-emerald-900">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-600 animate-pulse" />
-                {syncMetadata?.syncStatus === 'LATEST_SYNCHRONIZED_SNAPSHOT'
-                  ? (language === 'mr' ? 'नवीनतम अधिकृत स्नॅपशॉट' : 'Latest Available Snapshot')
-                  : (language === 'mr' ? 'सुरक्षित कॅशे डेटा' : 'Preserved Offline Snapshot')}
-              </span>
-              {syncMetadata && (
-                <span className="text-[10px] text-emerald-700 bg-white/70 px-2 py-0.5 rounded-md border border-emerald-200">
-                  {language === 'mr' ? 'MSWC स्त्रोत वेळ:' : 'MSWC Source Time:'} <strong>{syncMetadata.sourceUpdatedAt}</strong>
-                </span>
-              )}
-            </div>
-            <p className="text-emerald-900/90 text-[11px] mt-1">
-              {t.liveDataDesc}
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0 self-end md:self-center">
-          <a
-            href={syncMetadata?.sourceUrl || 'https://mswarehousing.com/aplcsn/mbSearch'}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex items-center gap-1 text-[11px] font-semibold text-emerald-800 bg-white px-3 py-1.5 rounded-xl border border-emerald-200 hover:bg-emerald-50 transition-colors shadow-2xs"
-          >
-            <span>{language === 'mr' ? 'MSWC मूळ पोर्टल' : 'MSWC Public Portal'}</span>
-            <ExternalLink className="w-3 h-3" />
-          </a>
         </div>
       </div>
 
@@ -491,13 +472,7 @@ export const ScientificStorageView: React.FC = () => {
                     {fac.name}
                   </h3>
 
-                  {fac.warehouseCode && (
-                    <span className="text-[10px] font-mono text-slate-500 block mt-0.5">
-                      MSWC Code: <strong>{fac.warehouseCode}</strong>
-                    </span>
-                  )}
-
-                  <p className="text-xs text-slate-500 mt-1 flex items-center gap-1">
+                  <p className="text-xs text-slate-500 mt-1.5 flex items-center gap-1">
                     <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                     <span>{fac.address}, {fac.district}</span>
                   </p>
@@ -578,7 +553,7 @@ export const ScientificStorageView: React.FC = () => {
                     onClick={() => handleOpenBooking(fac)}
                     className="flex-1 py-2.5 px-3 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-colors flex items-center justify-center gap-1.5 shadow-2xs cursor-pointer"
                   >
-                    <span>{t.bookSpaceBtn}</span>
+                    <span>{language === 'mr' ? 'जागा आरक्षित करा / तारण कर्ज' : 'Book Storage / Get Pledge Loan'}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
                 </div>

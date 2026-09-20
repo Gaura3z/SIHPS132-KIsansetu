@@ -23,6 +23,11 @@ import { Badge } from '../common/Badge.js';
 import { useAuth } from '../../context/AuthContext.js';
 import { useLanguage } from '../../context/LanguageContext.js';
 import { FarmLocationPickerModal } from '../common/FarmLocationPickerModal.js';
+import {
+  CROP_VARIETIES_CATALOG,
+  getVarietiesForCrop,
+  getBenchmarkPriceForCrop,
+} from '../../data/cropVarieties.js';
 
 export const LotsView: React.FC = () => {
   const { setActiveTab } = useAuth();
@@ -33,6 +38,8 @@ export const LotsView: React.FC = () => {
   const [activeAssayLot, setActiveAssayLot] = useState<ProduceLot | null>(null);
   const [isMapPickerOpen, setIsMapPickerOpen] = useState(false);
   const [pinnedAddress, setPinnedAddress] = useState<string | null>(null);
+  const [isCustomVariety, setIsCustomVariety] = useState(false);
+  const [priceMode, setPriceMode] = useState<'BENCHMARK' | 'CUSTOM' | 'FLEXIBLE'>('BENCHMARK');
 
   // New Lot Form State
   const [formData, setFormData] = useState({
@@ -394,50 +401,174 @@ export const LotsView: React.FC = () => {
             <form onSubmit={handleCreateLot} className="space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-500 font-bold mb-1">Crop Commodity</label>
+                  <label className="block text-slate-700 font-bold mb-1">
+                    Crop Commodity *
+                  </label>
                   <select
                     value={formData.crop}
-                    onChange={(e) => setFormData({ ...formData, crop: e.target.value as ProduceCrop })}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:bg-white"
+                    onChange={(e) => {
+                      const newCrop = e.target.value as ProduceCrop;
+                      const cropVarieties = getVarietiesForCrop(newCrop);
+                      const defaultVariety = cropVarieties.length > 0 ? cropVarieties[0].name : '';
+                      const benchmark = getBenchmarkPriceForCrop(newCrop);
+                      setFormData((prev) => ({
+                        ...prev,
+                        crop: newCrop,
+                        variety: defaultVariety,
+                        expectedPricePerQtl: priceMode === 'CUSTOM' ? prev.expectedPricePerQtl : benchmark,
+                        moisturePercentage: cropVarieties[0]?.recommendedMoisture ?? prev.moisturePercentage,
+                      }));
+                      setIsCustomVariety(false);
+                    }}
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold focus:bg-white focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
                   >
-                    {crops.map((c) => (
-                      <option key={c} value={c}>
-                        {c}
-                      </option>
-                    ))}
+                    {crops.map((c) => {
+                      const catalog = CROP_VARIETIES_CATALOG[c];
+                      return (
+                        <option key={c} value={c}>
+                          {c} {catalog ? `(${catalog.localNameMr})` : ''}
+                        </option>
+                      );
+                    })}
                   </select>
                 </div>
 
                 <div>
-                  <label className="block text-slate-500 font-bold mb-1">Variety</label>
-                  <input
-                    type="text"
-                    value={formData.variety}
-                    onChange={(e) => setFormData({ ...formData, variety: e.target.value })}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:bg-white"
-                  />
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-slate-700 font-bold">
+                      Variety *
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => setIsCustomVariety(!isCustomVariety)}
+                      className="text-[10px] font-semibold text-emerald-700 hover:text-emerald-800 underline cursor-pointer"
+                    >
+                      {isCustomVariety ? 'Pick standard' : 'Custom name'}
+                    </button>
+                  </div>
+
+                  {isCustomVariety ? (
+                    <input
+                      type="text"
+                      value={formData.variety}
+                      onChange={(e) => setFormData({ ...formData, variety: e.target.value })}
+                      placeholder="Enter variety name..."
+                      className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold focus:bg-white focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
+                    />
+                  ) : (
+                    <select
+                      value={formData.variety}
+                      onChange={(e) => {
+                        if (e.target.value === '__OTHER__') {
+                          setIsCustomVariety(true);
+                        } else {
+                          setFormData({ ...formData, variety: e.target.value });
+                        }
+                      }}
+                      className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold focus:bg-white focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
+                    >
+                      {getVarietiesForCrop(formData.crop).map((v) => (
+                        <option key={v.id} value={v.name}>
+                          {v.name} ({v.nameMr})
+                        </option>
+                      ))}
+                      <option value="__OTHER__">+ Enter Custom Variety...</option>
+                    </select>
+                  )}
+                  <span className="text-[10px] text-slate-400 mt-0.5 block">
+                    Pre-curated to prevent matching confusion and ensure best buyer pricing.
+                  </span>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-slate-500 font-bold mb-1">Quantity (Quintals)</label>
+                  <label className="block text-slate-700 font-bold mb-1">Quantity (Quintals) *</label>
                   <input
                     type="number"
+                    min="1"
                     value={formData.quantityQuintals}
                     onChange={(e) => setFormData({ ...formData, quantityQuintals: Number(e.target.value) })}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:bg-white"
+                    className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold focus:bg-white focus:border-emerald-600 focus:ring-1 focus:ring-emerald-600"
                   />
                 </div>
 
                 <div>
-                  <label className="block text-slate-500 font-bold mb-1">Expected Price (₹/Qtl)</label>
-                  <input
-                    type="number"
-                    value={formData.expectedPricePerQtl}
-                    onChange={(e) => setFormData({ ...formData, expectedPricePerQtl: Number(e.target.value) })}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:bg-white"
-                  />
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block text-slate-700 font-bold">Expected Price (₹/Qtl)</label>
+                    <span className="text-[10px] font-mono text-emerald-700 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
+                      Mandi Benchmark: ₹{getBenchmarkPriceForCrop(formData.crop)}
+                    </span>
+                  </div>
+
+                  {/* Pricing Selection Tabs for Farmer Ease */}
+                  <div className="flex items-center gap-1 mb-1.5 p-1 bg-slate-100 rounded-lg">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPriceMode('BENCHMARK');
+                        setFormData({
+                          ...formData,
+                          expectedPricePerQtl: getBenchmarkPriceForCrop(formData.crop),
+                        });
+                      }}
+                      className={`flex-1 py-1 px-1.5 rounded-md text-[10px] font-bold transition-all text-center cursor-pointer ${
+                        priceMode === 'BENCHMARK'
+                          ? 'bg-white text-emerald-800 shadow-xs border border-slate-200'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      Use Mandi Rate
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPriceMode('CUSTOM')}
+                      className={`flex-1 py-1 px-1.5 rounded-md text-[10px] font-bold transition-all text-center cursor-pointer ${
+                        priceMode === 'CUSTOM'
+                          ? 'bg-white text-emerald-800 shadow-xs border border-slate-200'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      Custom Price
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPriceMode('FLEXIBLE');
+                        setFormData({
+                          ...formData,
+                          expectedPricePerQtl: getBenchmarkPriceForCrop(formData.crop),
+                        });
+                      }}
+                      className={`flex-1 py-1 px-1.5 rounded-md text-[10px] font-bold transition-all text-center cursor-pointer ${
+                        priceMode === 'FLEXIBLE'
+                          ? 'bg-white text-emerald-800 shadow-xs border border-slate-200'
+                          : 'text-slate-600 hover:text-slate-900'
+                      }`}
+                    >
+                      Auto / Flexible
+                    </button>
+                  </div>
+
+                  {priceMode === 'CUSTOM' ? (
+                    <input
+                      type="number"
+                      value={formData.expectedPricePerQtl}
+                      onChange={(e) => setFormData({ ...formData, expectedPricePerQtl: Number(e.target.value) })}
+                      placeholder="e.g. 2400"
+                      className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold focus:bg-white focus:border-emerald-600"
+                    />
+                  ) : priceMode === 'FLEXIBLE' ? (
+                    <div className="p-2 rounded-xl bg-emerald-50/80 border border-emerald-200 text-emerald-800 flex items-center justify-between text-xs">
+                      <span className="font-semibold">Flexible / Open for Buyer Quotes</span>
+                      <span className="font-mono font-bold">₹{formData.expectedPricePerQtl}/Qtl (Ref)</span>
+                    </div>
+                  ) : (
+                    <div className="p-2 rounded-xl bg-slate-50 border border-slate-200 text-slate-700 flex items-center justify-between text-xs">
+                      <span className="font-medium text-[11px]">Auto-filled with Current APMC Benchmark:</span>
+                      <span className="font-mono font-bold text-emerald-700">₹{formData.expectedPricePerQtl} /Qtl</span>
+                    </div>
+                  )}
                 </div>
               </div>
 
