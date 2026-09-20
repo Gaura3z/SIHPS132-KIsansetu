@@ -1,0 +1,532 @@
+import React, { useEffect, useState } from 'react';
+import {
+  PackageCheck,
+  Plus,
+  ShieldCheck,
+  FileText,
+  Calendar,
+  Layers,
+  MapPin,
+  CheckCircle2,
+  X,
+  AlertCircle,
+  Navigation,
+  Crosshair,
+  Compass,
+} from 'lucide-react';
+import { fetchProduceLots, createProduceLot } from '../../services/api.js';
+import { ProduceCrop, ProduceLot, QualityGrade } from '../../types.js';
+import { Badge } from '../common/Badge.js';
+import { useAuth } from '../../context/AuthContext.js';
+import { FarmLocationPickerModal } from '../common/FarmLocationPickerModal.js';
+
+export const LotsView: React.FC = () => {
+  const { setActiveTab } = useAuth();
+  const [lots, setLots] = useState<ProduceLot[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [isModalOpen, setIsModalOpen] = useState(false);
+  const [activeAssayLot, setActiveAssayLot] = useState<ProduceLot | null>(null);
+  const [isMapPickerOpen, setIsMapPickerOpen] = useState(false);
+  const [pinnedAddress, setPinnedAddress] = useState<string | null>(null);
+
+  // New Lot Form State
+  const [formData, setFormData] = useState({
+    crop: 'Onion' as ProduceCrop,
+    variety: 'Red Onion (Pol / Gavran)',
+    grade: 'Grade A' as QualityGrade,
+    quantityQuintals: 50,
+    expectedPricePerQtl: 2350,
+    harvestDate: new Date().toISOString().split('T')[0],
+    moisturePercentage: 11.5,
+    packagingType: 'Gunny Bags (50kg)' as any,
+    storageLocationType: 'On-Farm Chawl' as any,
+    district: 'Latur',
+    taluka: 'Murud',
+    village: 'Murud',
+    coordinates: { lat: 18.4088, lng: 76.5604 },
+  });
+
+  const MAHARASHTRA_DISTRICTS = [
+    'Latur',
+    'Nashik',
+    'Pune',
+    'Ahmednagar',
+    'Solapur',
+    'Jalgaon',
+    'Amravati',
+    'Kolhapur',
+    'Sangli',
+    'Satara',
+    'Chhatrapati Sambhajinagar',
+    'Akola',
+    'Nagpur',
+    'Thane',
+    'Dhule',
+    'Nanded',
+    'Dharashiv',
+    'Parbhani',
+    'Beed',
+    'Buldhana',
+    'Yavatmal',
+    'Wardha',
+  ];
+
+  const crops: ProduceCrop[] = [
+    'Onion',
+    'Tomato',
+    'Soybean',
+    'Cotton',
+    'Pomegranate',
+    'Wheat',
+    'Gram/Chana',
+    'Tur/Arhar',
+  ];
+
+  const loadLots = async () => {
+    try {
+      const data = await fetchProduceLots('user-farmer-1');
+      setLots(data);
+    } catch (err) {
+      console.error('Error fetching lots:', err);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    loadLots();
+  }, []);
+
+  const handleCreateLot = async (e: React.FormEvent) => {
+    e.preventDefault();
+    try {
+      await createProduceLot(formData);
+      setIsModalOpen(false);
+      loadLots();
+    } catch (err: any) {
+      alert(err.message || 'Failed to create lot');
+    }
+  };
+
+  return (
+    <div className="space-y-6 animate-in fade-in duration-300">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
+        <div>
+          <div className="flex items-center gap-2 mb-1">
+            <h1 className="text-2xl font-bold font-serif text-slate-900 tracking-tight">
+              Produce Lots & Quality Assays
+            </h1>
+            <Badge variant="emerald" size="sm">
+              Atomic Lot Registry
+            </Badge>
+          </div>
+          <p className="text-xs text-slate-500">
+            Self-declared quality parameters, digital assay certificates, and procurement readiness.
+          </p>
+        </div>
+
+        <button
+          onClick={() => setIsModalOpen(true)}
+          className="px-4 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-2 w-fit"
+        >
+          <Plus className="w-4 h-4" />
+          <span>Declare New Produce Lot</span>
+        </button>
+      </div>
+
+      {/* Lots Grid */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+        {lots.map((lot) => (
+          <div
+            key={lot.id}
+            className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
+          >
+            <div>
+              <div className="flex items-center justify-between mb-3">
+                <div className="flex items-center gap-2">
+                  <span className="font-bold text-base text-slate-900 font-serif">{lot.crop}</span>
+                  <Badge variant="emerald" size="sm">
+                    {lot.grade}
+                  </Badge>
+                </div>
+                <span
+                  className={`text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full ${
+                    lot.status === 'AVAILABLE'
+                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : lot.status === 'IN_DEAL'
+                      ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                      : 'bg-amber-50 text-amber-700 border border-amber-200'
+                  }`}
+                >
+                  {lot.status}
+                </span>
+              </div>
+
+              <p className="text-xs text-slate-600 font-medium">{lot.variety}</p>
+
+              <div className="grid grid-cols-2 gap-2 mt-3 pt-3 border-t border-slate-100 text-xs">
+                <div>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Quantity</span>
+                  <span className="font-bold text-slate-800">{lot.quantityQuintals} Quintals</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Expected Price</span>
+                  <span className="font-bold text-emerald-700">₹{lot.expectedPricePerQtl}/Qtl</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Moisture</span>
+                  <span className="font-semibold text-slate-700">{lot.moisturePercentage}%</span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Packaging</span>
+                  <span className="font-semibold text-slate-700 truncate block">{lot.packagingType}</span>
+                </div>
+              </div>
+
+              <div className="mt-3 text-[11px] text-slate-500 flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                <span className="truncate">
+                  {lot.village}, {lot.taluka}, {lot.district} ({lot.storageLocationType})
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-4 pt-3 border-t border-slate-100 flex items-center gap-2">
+              <button
+                onClick={() => setActiveAssayLot(lot)}
+                className="flex-1 py-1.5 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors flex items-center justify-center gap-1"
+              >
+                <FileText className="w-3.5 h-3.5" />
+                <span>Assay Report</span>
+              </button>
+
+              <button
+                onClick={() => setActiveTab('matches')}
+                className="flex-1 py-1.5 px-2 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold transition-colors flex items-center justify-center gap-1"
+              >
+                <span>Find Buyers →</span>
+              </button>
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Assay Certificate Modal */}
+      {activeAssayLot && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg p-6 space-y-4">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <div className="flex items-center gap-2">
+                <div className="w-8 h-8 rounded-lg bg-emerald-100 text-emerald-800 flex items-center justify-center">
+                  <ShieldCheck className="w-5 h-5" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-slate-900 text-sm font-serif">
+                    Digital Quality Assay Certificate
+                  </h3>
+                  <p className="text-[11px] text-slate-500">
+                    Lot ID: {activeAssayLot.id} • {activeAssayLot.crop}
+                  </p>
+                </div>
+              </div>
+              <button
+                onClick={() => setActiveAssayLot(null)}
+                className="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-100 grid grid-cols-2 gap-3">
+                <div>
+                  <span className="text-slate-400 block text-[10px]">Assayed By</span>
+                  <span className="font-semibold text-slate-800">
+                    {activeAssayLot.qualityReport?.assayedBy || 'KisanSetu Self-Assay'}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px]">Assay Date</span>
+                  <span className="font-semibold text-slate-800">
+                    {activeAssayLot.qualityReport?.assayDate || activeAssayLot.harvestDate}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px]">Passed Quality Grade</span>
+                  <span className="font-bold text-emerald-700">
+                    {activeAssayLot.qualityReport?.passedGrade || activeAssayLot.grade}
+                  </span>
+                </div>
+                <div>
+                  <span className="text-slate-400 block text-[10px]">Moisture Content</span>
+                  <span className="font-bold text-slate-800">
+                    {activeAssayLot.qualityReport?.moisture}%
+                  </span>
+                </div>
+              </div>
+
+              <div className="space-y-2 pt-2">
+                <div className="flex justify-between">
+                  <span className="text-slate-600">Foreign Matter & Dust:</span>
+                  <span className="font-semibold text-slate-800">
+                    {activeAssayLot.qualityReport?.foreignMatterPct || 0.8}% (Within &lt;1.0% FAQ Limit)
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-600">Size Uniformity Index:</span>
+                  <span className="font-semibold text-slate-800">
+                    {activeAssayLot.qualityReport?.sizeUniformityPct || 91.0}% Uniform
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-600">Visible Defects & Rot:</span>
+                  <span className="font-semibold text-slate-800">
+                    {activeAssayLot.qualityReport?.defectsPct || 1.2}% (Standard Grade)
+                  </span>
+                </div>
+              </div>
+
+              <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span>
+                  Physical inspection verified by FPO Agronomist prior to buyer dispatch.
+                </span>
+              </div>
+            </div>
+
+            <button
+              onClick={() => setActiveAssayLot(null)}
+              className="w-full py-2 rounded-xl bg-slate-900 text-white text-xs font-semibold hover:bg-slate-800 transition-colors"
+            >
+              Close Certificate
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Atomic Create Lot Modal */}
+      {isModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl w-full max-w-lg p-6 space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
+              <h3 className="font-bold text-slate-900 text-base font-serif">
+                Declare New Produce Lot
+              </h3>
+              <button
+                onClick={() => setIsModalOpen(false)}
+                className="w-7 h-7 rounded-lg hover:bg-slate-100 text-slate-400 hover:text-slate-700 flex items-center justify-center"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateLot} className="space-y-4 text-xs">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-500 font-bold mb-1">Crop Commodity</label>
+                  <select
+                    value={formData.crop}
+                    onChange={(e) => setFormData({ ...formData, crop: e.target.value as ProduceCrop })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:bg-white"
+                  >
+                    {crops.map((c) => (
+                      <option key={c} value={c}>
+                        {c}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-slate-500 font-bold mb-1">Variety</label>
+                  <input
+                    type="text"
+                    value={formData.variety}
+                    onChange={(e) => setFormData({ ...formData, variety: e.target.value })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:bg-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-500 font-bold mb-1">Quantity (Quintals)</label>
+                  <input
+                    type="number"
+                    value={formData.quantityQuintals}
+                    onChange={(e) => setFormData({ ...formData, quantityQuintals: Number(e.target.value) })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:bg-white"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-slate-500 font-bold mb-1">Expected Price (₹/Qtl)</label>
+                  <input
+                    type="number"
+                    value={formData.expectedPricePerQtl}
+                    onChange={(e) => setFormData({ ...formData, expectedPricePerQtl: Number(e.target.value) })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:bg-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-500 font-bold mb-1">Grade</label>
+                  <select
+                    value={formData.grade}
+                    onChange={(e) => setFormData({ ...formData, grade: e.target.value as QualityGrade })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:bg-white"
+                  >
+                    <option value="Grade A">Grade A (FAQ High)</option>
+                    <option value="Grade B">Grade B (FAQ Medium)</option>
+                    <option value="Grade C">Grade C (Local Mix)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-slate-500 font-bold mb-1">Moisture %</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={formData.moisturePercentage}
+                    onChange={(e) => setFormData({ ...formData, moisturePercentage: Number(e.target.value) })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:bg-white"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-slate-500 font-bold mb-1">Packaging</label>
+                  <select
+                    value={formData.packagingType}
+                    onChange={(e) => setFormData({ ...formData, packagingType: e.target.value })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:bg-white"
+                  >
+                    <option value="Gunny Bags (50kg)">Gunny Bags (50kg)</option>
+                    <option value="Plastic Crates (20kg)">Plastic Crates (20kg)</option>
+                    <option value="Loose Bulk Trolley">Loose Bulk Trolley</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-slate-500 font-bold mb-1">Storage Location</label>
+                  <select
+                    value={formData.storageLocationType}
+                    onChange={(e) => setFormData({ ...formData, storageLocationType: e.target.value })}
+                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:bg-white"
+                  >
+                    <option value="On-Farm Chawl">On-Farm Traditional Chawl</option>
+                    <option value="MSWC Accredited Warehouse">MSWC Warehouse</option>
+                    <option value="FPO Cold Room">FPO Cold Room</option>
+                  </select>
+                </div>
+              </div>
+
+              {/* Village / Taluka Location Section - Matching Image 2 */}
+              <div className="p-3.5 bg-slate-50 rounded-xl border border-slate-200 space-y-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div>
+                    <div className="flex items-center gap-1.5 font-bold text-slate-800 text-xs">
+                      <MapPin className="w-3.5 h-3.5 text-red-500 fill-red-500 shrink-0" />
+                      <span>Village / Taluka Location</span>
+                    </div>
+                    <p className="text-[11px] text-slate-500 mt-0.5">
+                      Pinpoint your farm on Google Maps or use your device GPS.
+                    </p>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() => setIsMapPickerOpen(true)}
+                    className="px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 shrink-0 cursor-pointer"
+                  >
+                    <Compass className="w-3.5 h-3.5" />
+                    <span>Pick on Map / Where is my location</span>
+                  </button>
+                </div>
+
+                {pinnedAddress && (
+                  <div className="p-2 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-[11px] flex items-center gap-2">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+                    <span className="truncate">
+                      Google Maps Pinned: <strong>{pinnedAddress}</strong> ({formData.coordinates?.lat.toFixed(4)}, {formData.coordinates?.lng.toFixed(4)})
+                    </span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <div>
+                    <label className="block text-slate-500 font-bold mb-1 text-[11px]">
+                      District *
+                    </label>
+                    <select
+                      value={formData.district}
+                      onChange={(e) => setFormData({ ...formData, district: e.target.value })}
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:border-emerald-600"
+                    >
+                      {MAHARASHTRA_DISTRICTS.map((d) => (
+                        <option key={d} value={d}>
+                          {d}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label className="block text-slate-500 font-bold mb-1 text-[11px]">
+                      Village / Taluka Location *
+                    </label>
+                    <input
+                      type="text"
+                      value={formData.village}
+                      onChange={(e) =>
+                        setFormData({
+                          ...formData,
+                          village: e.target.value,
+                          taluka: e.target.value,
+                        })
+                      }
+                      placeholder="e.g. Murud, Ausa Road, Latur"
+                      className="w-full bg-white border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:border-emerald-600"
+                    />
+                  </div>
+                </div>
+              </div>
+
+              <div className="pt-2">
+                <button
+                  type="submit"
+                  className="w-full py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold transition-all shadow-xs"
+                >
+                  Confirm & Create Produce Lot
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Farm Location Picker Modal */}
+      <FarmLocationPickerModal
+        isOpen={isMapPickerOpen}
+        onClose={() => setIsMapPickerOpen(false)}
+        initialCoordinates={formData.coordinates}
+        initialDistrict={formData.district}
+        initialVillage={formData.village}
+        onConfirm={(loc) => {
+          setFormData((prev) => ({
+            ...prev,
+            district: loc.district,
+            taluka: loc.taluka || loc.village,
+            village: loc.village,
+            coordinates: loc.coordinates,
+          }));
+          setPinnedAddress(loc.formattedAddress);
+        }}
+      />
+    </div>
+  );
+};
