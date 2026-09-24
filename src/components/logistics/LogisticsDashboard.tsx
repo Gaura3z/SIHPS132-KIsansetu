@@ -27,7 +27,7 @@ import { TransporterJobAcceptanceModal } from '../deals/TransporterJobAcceptance
 export const LogisticsDashboard: React.FC = () => {
   const { language } = useLanguage();
   const [deals, setDeals] = useState<TransactionDeal[]>([]);
-  const [activeTab, setActiveTab] = useState<'ALL' | 'PENDING' | 'TRANSIT' | 'COMPLETED'>('ALL');
+  const [filterStatus, setFilterStatus] = useState<'ALL' | 'PENDING' | 'TRANSIT' | 'COMPLETED'>('ALL');
   const [selectedDealForAcceptance, setSelectedDealForAcceptance] = useState<TransactionDeal | null>(null);
   const [isUpdating, setIsUpdating] = useState<string | null>(null);
 
@@ -55,11 +55,11 @@ export const LogisticsDashboard: React.FC = () => {
   );
 
   const displayedDeals =
-    activeTab === 'PENDING'
+    filterStatus === 'PENDING'
       ? pendingRequests
-      : activeTab === 'TRANSIT'
+      : filterStatus === 'TRANSIT'
       ? activeTransitDeals
-      : activeTab === 'COMPLETED'
+      : filterStatus === 'COMPLETED'
       ? completedDeals
       : deals.filter(
           (d) =>
@@ -160,9 +160,9 @@ export const LogisticsDashboard: React.FC = () => {
       {/* Filter Tabs */}
       <div className="flex items-center gap-2 border-b border-slate-200 pb-2 overflow-x-auto text-xs font-semibold">
         <button
-          onClick={() => setActiveTab('ALL')}
+          onClick={() => setFilterStatus('ALL')}
           className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 ${
-            activeTab === 'ALL'
+            filterStatus === 'ALL'
               ? 'bg-amber-800 text-white font-bold'
               : 'text-slate-600 hover:bg-slate-100'
           }`}
@@ -174,9 +174,9 @@ export const LogisticsDashboard: React.FC = () => {
         </button>
 
         <button
-          onClick={() => setActiveTab('PENDING')}
+          onClick={() => setFilterStatus('PENDING')}
           className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 ${
-            activeTab === 'PENDING'
+            filterStatus === 'PENDING'
               ? 'bg-amber-800 text-white font-bold'
               : 'text-slate-600 hover:bg-slate-100'
           }`}
@@ -190,9 +190,9 @@ export const LogisticsDashboard: React.FC = () => {
         </button>
 
         <button
-          onClick={() => setActiveTab('TRANSIT')}
+          onClick={() => setFilterStatus('TRANSIT')}
           className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 ${
-            activeTab === 'TRANSIT'
+            filterStatus === 'TRANSIT'
               ? 'bg-amber-800 text-white font-bold'
               : 'text-slate-600 hover:bg-slate-100'
           }`}
@@ -204,9 +204,9 @@ export const LogisticsDashboard: React.FC = () => {
         </button>
 
         <button
-          onClick={() => setActiveTab('COMPLETED')}
+          onClick={() => setFilterStatus('COMPLETED')}
           className={`px-3 py-1.5 rounded-lg transition-colors cursor-pointer flex items-center gap-1.5 ${
-            activeTab === 'COMPLETED'
+            filterStatus === 'COMPLETED'
               ? 'bg-amber-800 text-white font-bold'
               : 'text-slate-600 hover:bg-slate-100'
           }`}

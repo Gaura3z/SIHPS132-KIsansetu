@@ -12,6 +12,9 @@ import {
   StorageBookingRequest,
   StorageFacility,
   TransactionDeal,
+  TransportBookingRequest,
+  TransportDriverOption,
+  TransportRequestStatus,
   TransportRouteCalculation,
   UserProfile,
   UserRole,
@@ -476,3 +479,57 @@ export async function fetchAuditTransactions(
   if (!res.ok) throw new Error('Failed to fetch audit transactions');
   return res.json();
 }
+
+// ==========================================
+// KISANSETU AGRI-TRANSPORT WORKFLOW APIS
+// ==========================================
+export async function fetchTransportDrivers(vehicleType?: string): Promise<{
+  total: number;
+  drivers: TransportDriverOption[];
+  source: string;
+}> {
+  const params = new URLSearchParams();
+  if (vehicleType) params.append('vehicleType', vehicleType);
+  const res = await fetch(`/api/transport/drivers?${params.toString()}`);
+  if (!res.ok) throw new Error('Failed to fetch transport providers');
+  return res.json();
+}
+
+export async function fetchTransportBookings(farmerId?: string, status?: string): Promise<TransportBookingRequest[]> {
+  const params = new URLSearchParams();
+  if (farmerId) params.append('farmerId', farmerId);
+  if (status) params.append('status', status);
+  const res = await fetch(`/api/transport/bookings?${params.toString()}`);
+  if (!res.ok) throw new Error('Failed to fetch transport bookings');
+  return res.json();
+}
+
+export async function createTransportBooking(data: Partial<TransportBookingRequest>): Promise<TransportBookingRequest> {
+  const res = await fetch('/api/transport/bookings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to create transport booking request');
+  }
+  return res.json();
+}
+
+export async function updateTransportBookingStatus(
+  bookingId: string,
+  update: { status: TransportRequestStatus; statusNotes?: string; driverId?: string; otp?: string }
+): Promise<TransportBookingRequest> {
+  const res = await fetch(`/api/transport/bookings/${bookingId}/status`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(update),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to update transport booking status');
+  }
+  return res.json();
+}
+

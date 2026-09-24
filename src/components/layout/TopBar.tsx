@@ -18,7 +18,7 @@ import { UserRole } from '../../types.js';
 import { SihComplianceModal } from '../common/SihComplianceModal.js';
 
 export const TopBar: React.FC = () => {
-  const { user, role, switchRole, weather, currentDistrict, changeDistrict, setAssistantModalOpen, setIsAuthModalOpen } = useAuth();
+  const { user, role, switchRole, weather, currentDistrict, changeDistrict, setAssistantModalOpen, setIsAuthModalOpen, logout } = useAuth();
   const { language, setLanguage, t, formatNumber } = useLanguage();
   const [roleMenuOpen, setRoleMenuOpen] = useState(false);
   const [sihModalOpen, setSihModalOpen] = useState(false);
@@ -287,9 +287,21 @@ export const TopBar: React.FC = () => {
                     })}
                   </div>
 
-                  <div className="px-4 py-2 border-t border-slate-100 bg-slate-50 text-[10px] text-slate-500 flex items-center gap-1.5">
-                    <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-                    <span>{t.rbacNotice}</span>
+                  <div className="px-4 py-2 border-t border-slate-100 bg-slate-50 text-[10px] text-slate-500 flex items-center justify-between">
+                    <span className="flex items-center gap-1">
+                      <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>{t.rbacNotice}</span>
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setRoleMenuOpen(false);
+                        logout();
+                      }}
+                      className="text-rose-600 hover:text-rose-800 font-bold hover:underline cursor-pointer"
+                    >
+                      {language === 'mr' ? 'बाहेर पडा (Logout)' : 'Logout'}
+                    </button>
                   </div>
                 </div>
               )}

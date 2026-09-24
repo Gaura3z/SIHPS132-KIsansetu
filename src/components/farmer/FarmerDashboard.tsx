@@ -161,7 +161,7 @@ export const FarmerDashboard: React.FC = () => {
           </button>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3.5">
           {/* Step 1 */}
           <div
             onClick={() => setActiveTab('market')}
@@ -250,14 +250,39 @@ export const FarmerDashboard: React.FC = () => {
                 <FileCheck2 className="w-4 h-4 text-emerald-600" />
               </div>
               <h3 className="font-bold text-xs sm:text-sm text-slate-900 mb-1">
-                सौदा, वाहतूक व बँक पेमेंट
+                सौदा व एस्क्रो पेमेंट
               </h3>
               <p className="text-[11px] text-slate-600 leading-relaxed">
-                डिजिटल सौदा पक्का करा, गाडीचे लाइव्ह लोकेशन बघा आणि एस्क्रो खात्यातून खात्रीशीर पेमेंट मिळवा.
+                डिजिटल सौदा पक्का करा, भौतिक तपासणी पूर्ण करा आणि एस्क्रो खात्यातून १००% पेमेंट सुरक्षित करा.
               </p>
             </div>
             <div className="mt-3 text-xs font-bold text-emerald-700 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
               <span>सौदा व पेमेंट तपासा</span>
+              <ArrowRight className="w-3.5 h-3.5" />
+            </div>
+          </div>
+
+          {/* Step 5: KisanSetu Transport */}
+          <div
+            onClick={() => setActiveTab('transport-hub')}
+            className="p-4 rounded-xl bg-amber-50/60 hover:bg-amber-50 border border-amber-300 transition-all cursor-pointer group flex flex-col justify-between"
+          >
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-amber-700 text-white">
+                  पायरी ५ (Step 5)
+                </span>
+                <Truck className="w-4 h-4 text-amber-700" />
+              </div>
+              <h3 className="font-bold text-xs sm:text-sm text-slate-900 mb-1">
+                किसानसेतू शेतमाल वाहतूक
+              </h3>
+              <p className="text-[11px] text-slate-600 leading-relaxed">
+                शेतातून थेट पिकअपसाठी उपलब्ध चालक शोधा, गुगल नकाशे भाडे तपासा व ओटीपीने गाडी मार्गस्थ करा.
+              </p>
+            </div>
+            <div className="mt-3 text-xs font-bold text-amber-800 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
+              <span>वाहतूक बुक करा</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </div>
           </div>

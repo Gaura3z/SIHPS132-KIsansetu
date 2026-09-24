@@ -64,14 +64,20 @@ export const Sidebar: React.FC = () => {
       badge: { en: 'Escrow', mr: 'एस्क्रो' },
     },
     {
-      id: 'ride-booking',
-      label: { en: '5. Agri-Cab (Ola/Uber Ride)', mr: '५. ॲग्री-कॅब बुकिंग (ओला/उबर)' },
-      icon: Car,
-      badge: { en: 'Ola/Uber', mr: 'ओला/उबर' },
+      id: 'transport-hub',
+      label: { en: '5. KisanSetu Transport', mr: '५. किसानसेतू शेतमाल वाहतूक' },
+      icon: Truck,
+      badge: { en: 'Dispatch', mr: 'वाहतूक' },
     },
   ];
 
   const farmerToolsNav: NavItem[] = [
+    {
+      id: 'ride-booking',
+      label: { en: 'Agri-Cab Interactive Console', mr: 'ॲग्री-कॅब थेट कॉकपिट' },
+      icon: Car,
+      badge: { en: 'Dispatch', mr: 'थेट' },
+    },
     {
       id: 'market-comparison',
       label: { en: 'Mandi Arbitrage (Phase 5)', mr: 'बाजारभाव तुलना (फेज ५)' },
@@ -208,10 +214,16 @@ export const Sidebar: React.FC = () => {
       icon: LayoutDashboard,
     },
     {
+      id: 'transport-hub',
+      label: { en: 'KisanSetu Transport Hub', mr: 'किसानसेतू वाहतूक केंद्र' },
+      icon: Truck,
+      badge: { en: 'Bookings', mr: 'मागण्या' },
+    },
+    {
       id: 'ride-booking',
-      label: { en: 'Driver Ride Console (Ola/Uber)', mr: 'चालक ॲप (ओला/उबर पद्धत)' },
+      label: { en: 'Agri-Cab Driver Console', mr: 'चालक थेट कॉकपिट' },
       icon: Car,
-      badge: { en: 'Ola/Uber', mr: 'थेट' },
+      badge: { en: 'Live', mr: 'थेट' },
     },
     {
       id: 'transport',

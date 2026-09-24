@@ -5,6 +5,7 @@ import { UserProfile, UserRole, WeatherCondition } from '../types.js';
 interface AuthContextType {
   user: UserProfile | null;
   role: UserRole;
+  isAuthenticated: boolean;
   loading: boolean;
   weather: WeatherCondition | null;
   currentDistrict: string;
@@ -13,6 +14,7 @@ interface AuthContextType {
   setActiveTab: (tab: string) => void;
   switchRole: (newRole: UserRole) => Promise<void>;
   refreshUser: () => Promise<void>;
+  logout: () => void;
   assistantModalOpen: boolean;
   setAssistantModalOpen: (open: boolean) => void;
   isAssistantOpen: boolean;
@@ -33,6 +35,14 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [role, setRole] = useState<UserRole>('FARMER');
+  const [isAuthenticated, setIsAuthenticated] = useState<boolean>(() => {
+    try {
+      const stored = localStorage.getItem('kisansetu_authenticated');
+      return stored === 'true';
+    } catch {
+      return false;
+    }
+  });
   const [loading, setLoading] = useState<boolean>(true);
   const [weather, setWeather] = useState<WeatherCondition | null>(null);
   const [currentDistrict, setCurrentDistrict] = useState<string>('Nashik');
@@ -69,11 +79,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const loginAsUser = (profile: UserProfile) => {
     setUser(profile);
     setRole(profile.role);
+    setIsAuthenticated(true);
+    try {
+      localStorage.setItem('kisansetu_authenticated', 'true');
+      localStorage.setItem('kisansetu_user_role', profile.role);
+    } catch {}
     if (profile.district) {
       setCurrentDistrict(profile.district);
     }
     setActiveTab('dashboard');
     setIsAuthModalOpen(false);
+  };
+
+  const logout = () => {
+    setUser(null);
+    setIsAuthenticated(false);
+    try {
+      localStorage.removeItem('kisansetu_authenticated');
+    } catch {}
   };
 
   const changeDistrict = async (newDistrict: string) => {
@@ -116,25 +139,24 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const handleSwitchRole = async (newRole: UserRole) => {
-    setLoading(true);
+    // Immediate optimistic role switch and reset to role dashboard
+    setRole(newRole);
+    setActiveTab('dashboard');
     try {
       const res = await switchUserRole(newRole);
-      setUser(res.user);
-      setRole(newRole);
-      setActiveTab('dashboard'); // reset to role dashboard
-      // Refresh weather for district
-      try {
+      if (res?.user) {
+        setUser(res.user);
         const targetDist = res.user.district || currentDistrict;
         setCurrentDistrict(targetDist);
-        const w = await fetchWeather(targetDist);
-        setWeather(w);
-      } catch (e) {
-        // ignore
+        try {
+          const w = await fetchWeather(targetDist);
+          setWeather(w);
+        } catch {
+          // ignore
+        }
       }
     } catch (err) {
-      console.error('Failed to switch role:', err);
-    } finally {
-      setLoading(false);
+      console.warn('Backend switch-role sync notice (using local state):', err);
     }
   };
 
@@ -143,6 +165,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       value={{
         user,
         role,
+        isAuthenticated,
         loading,
         weather,
         currentDistrict,
@@ -151,6 +174,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         setActiveTab,
         switchRole: handleSwitchRole,
         refreshUser,
+        logout,
         assistantModalOpen,
         setAssistantModalOpen,
         isAssistantOpen: assistantModalOpen,

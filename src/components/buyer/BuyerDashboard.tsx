@@ -112,10 +112,20 @@ const MAHARASHTRA_DISTRICTS = [
 ];
 
 export const BuyerDashboard: React.FC = () => {
-  const { user, setActiveTab } = useAuth();
+  const { user, activeTab, setActiveTab } = useAuth();
   const { language, t } = useLanguage();
 
   const [activeSubTab, setActiveSubTab] = useState<'SUPPLY' | 'DEMANDS' | 'DEALS'>('SUPPLY');
+
+  useEffect(() => {
+    if (activeTab === 'buyer-demands') {
+      setActiveSubTab('DEMANDS');
+    } else if (activeTab === 'buyer-matches' || activeTab === 'dashboard') {
+      setActiveSubTab('SUPPLY');
+    } else if (activeTab === 'deals') {
+      setActiveSubTab('DEALS');
+    }
+  }, [activeTab]);
   const [demands, setDemands] = useState<BuyerDemand[]>([]);
   const [supplyLots, setSupplyLots] = useState<ProduceLot[]>([]);
   const [deals, setDeals] = useState<TransactionDeal[]>([]);
@@ -405,7 +415,10 @@ export const BuyerDashboard: React.FC = () => {
         <div className="flex items-center gap-2">
           <button
             type="button"
-            onClick={() => setActiveSubTab('SUPPLY')}
+            onClick={() => {
+              setActiveSubTab('SUPPLY');
+              setActiveTab('buyer-matches');
+            }}
             className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
               activeSubTab === 'SUPPLY'
                 ? 'bg-blue-900 text-white shadow-xs'
@@ -418,7 +431,10 @@ export const BuyerDashboard: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setActiveSubTab('DEMANDS')}
+            onClick={() => {
+              setActiveSubTab('DEMANDS');
+              setActiveTab('buyer-demands');
+            }}
             className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
               activeSubTab === 'DEMANDS'
                 ? 'bg-blue-900 text-white shadow-xs'
@@ -431,7 +447,10 @@ export const BuyerDashboard: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => setActiveSubTab('DEALS')}
+            onClick={() => {
+              setActiveSubTab('DEALS');
+              setActiveTab('deals');
+            }}
             className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all cursor-pointer flex items-center gap-2 ${
               activeSubTab === 'DEALS'
                 ? 'bg-blue-900 text-white shadow-xs'

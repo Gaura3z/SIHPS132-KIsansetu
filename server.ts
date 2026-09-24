@@ -26,6 +26,8 @@ import {
   INITIAL_DEALS,
   INITIAL_OFFERS,
   INITIAL_PRODUCE_LOTS,
+  INITIAL_TRANSPORT_DRIVERS,
+  INITIAL_TRANSPORT_BOOKINGS,
   WAREHOUSE_STORAGE_FACILITIES,
 } from './server/data/seedData.js';
 import { processFarmerQueryWithGemini } from './server/services/geminiService.js';
@@ -47,6 +49,8 @@ import {
   GrievanceCase,
   ProduceLot,
   StorageBookingRequest,
+  TransportBookingRequest,
+  TransportDriverOption,
   UserRole,
 } from './src/types.js';
 
@@ -135,7 +139,7 @@ async function startServer() {
     res.json(Object.values(DEMO_USERS));
   });
 
-  app.post('/api/users/switch-role', (req, res) => {
+  app.post(['/api/auth/switch-role', '/api/users/switch-role'], (req, res) => {
     const { role } = req.body as { role: UserRole };
     if (!role) return res.status(400).json({ error: 'Role is required' });
 
@@ -145,13 +149,16 @@ async function startServer() {
     res.json({ success: true, user: activeUser });
   });
 
-  app.get('/api/users/profile', (req, res) => {
-    res.json(activeUser);
+  app.get(['/api/auth/me', '/api/users/profile'], (req, res) => {
+    res.json({
+      user: activeUser,
+      roles: ['FARMER', 'FPO', 'BUYER', 'LOGISTICS', 'ADMIN'],
+    });
   });
 
-  app.patch('/api/users/profile', (req, res) => {
+  app.patch(['/api/auth/profile', '/api/users/profile'], (req, res) => {
     activeUser = { ...activeUser, ...req.body };
-    res.json(activeUser);
+    res.json({ user: activeUser });
   });
 
   // ==========================================
@@ -636,6 +643,147 @@ async function startServer() {
 
   app.get('/api/transport/vehicles', (req, res) => {
     res.json(CONFIGURED_VEHICLES);
+  });
+
+  // In-memory persistent state for active transport bookings initialized from seed data
+  let activeTransportBookings: TransportBookingRequest[] = [...INITIAL_TRANSPORT_BOOKINGS];
+  let activeTransportDrivers: TransportDriverOption[] = [...INITIAL_TRANSPORT_DRIVERS];
+
+  // List available verified transport providers / drivers for a given pickup area
+  app.get('/api/transport/drivers', (req, res) => {
+    const { vehicleType, district } = req.query;
+    let drivers = [...activeTransportDrivers];
+    if (vehicleType) {
+      drivers = drivers.filter((d) => d.vehicleType === vehicleType);
+    }
+    res.json({
+      total: drivers.length,
+      drivers,
+      source: 'KisanSetu Verified Transporter Registry',
+    });
+  });
+
+  // Get active transport bookings (with optional filter by farmerId or status)
+  app.get('/api/transport/bookings', (req, res) => {
+    const { farmerId, status } = req.query;
+    let bookings = [...activeTransportBookings];
+    if (farmerId) {
+      bookings = bookings.filter((b) => b.farmerId === farmerId);
+    }
+    if (status) {
+      bookings = bookings.filter((b) => b.status === status);
+    }
+    res.json(bookings);
+  });
+
+  // Get single transport booking
+  app.get('/api/transport/bookings/:id', (req, res) => {
+    const booking = activeTransportBookings.find((b) => b.id === req.params.id);
+    if (!booking) {
+      return res.status(404).json({ error: 'Transport booking request not found' });
+    }
+    res.json(booking);
+  });
+
+  // Create new Transport Booking Request (Farmer Workflow)
+  app.post('/api/transport/bookings', (req, res) => {
+    try {
+      const {
+        pickupLocation,
+        deliveryLocation,
+        commodity = 'Onion',
+        quantityQuintals = 25,
+        selectedVehicleType = 'PICKUP',
+        distanceKm = 48,
+        estimatedFreight = 960,
+        dealId,
+        lotId,
+        driverId,
+      } = req.body;
+
+      if (!pickupLocation || !deliveryLocation) {
+        return res.status(400).json({ error: 'Pickup and delivery locations are required' });
+      }
+
+      const randomYear = new Date().getFullYear();
+      const randomSeq = Math.floor(1000 + Math.random() * 9000);
+      const bookingId = `KS-TR-${randomYear}-${randomSeq}`;
+      const randomOtp = Math.floor(1000 + Math.random() * 9000).toString();
+
+      // Find driver if specified, or pick top matching driver
+      let assignedDriver = driverId
+        ? activeTransportDrivers.find((d) => d.id === driverId)
+        : activeTransportDrivers.find((d) => d.vehicleType === selectedVehicleType && d.availabilityStatus === 'AVAILABLE');
+
+      const initialStatus = assignedDriver ? 'DRIVER_SELECTED' : 'MATCHING';
+
+      const newBooking: TransportBookingRequest = {
+        id: bookingId,
+        dealId,
+        lotId,
+        farmerId: activeUser.id,
+        farmerName: activeUser.name,
+        farmerPhone: activeUser.phone,
+        pickupLocation,
+        deliveryLocation,
+        commodity,
+        quantityQuintals: Number(quantityQuintals),
+        selectedVehicleType,
+        distanceKm: Number(distanceKm),
+        estimatedFreight: Number(estimatedFreight),
+        status: initialStatus as any,
+        statusNotes: assignedDriver
+          ? `Transport request initiated with driver ${assignedDriver.driverName} (${assignedDriver.vehicleNumber}). Pending driver confirmation.`
+          : 'Searching eligible verified agricultural transport providers in vicinity.',
+        assignedDriver: assignedDriver || undefined,
+        otpStart: randomOtp,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+
+      activeTransportBookings.unshift(newBooking);
+      console.log(`[Transport API] Created booking ${bookingId} for farmer ${activeUser.name}`);
+      res.status(201).json(newBooking);
+    } catch (err: any) {
+      console.error('[Transport API] Booking creation error:', err);
+      res.status(500).json({ error: 'Failed to create transport booking', details: err.message });
+    }
+  });
+
+  // Advance or update transport booking status
+  app.patch('/api/transport/bookings/:id/status', (req, res) => {
+    const { status, statusNotes, driverId, otp } = req.body;
+    const index = activeTransportBookings.findIndex((b) => b.id === req.params.id);
+    if (index === -1) {
+      return res.status(404).json({ error: 'Transport booking not found' });
+    }
+
+    const booking = activeTransportBookings[index];
+
+    // If verifying start OTP
+    if (status === 'IN_TRANSIT' && otp) {
+      if (otp !== booking.otpStart) {
+        return res.status(400).json({ error: 'Invalid pickup verification OTP. Please re-enter 4-digit code.' });
+      }
+    }
+
+    if (driverId) {
+      const driver = activeTransportDrivers.find((d) => d.id === driverId);
+      if (driver) {
+        booking.assignedDriver = driver;
+      }
+    }
+
+    if (status) {
+      booking.status = status;
+    }
+    if (statusNotes) {
+      booking.statusNotes = statusNotes;
+    }
+    booking.updatedAt = new Date().toISOString();
+
+    activeTransportBookings[index] = booking;
+    res.json(booking);
   });
 
   // ==========================================

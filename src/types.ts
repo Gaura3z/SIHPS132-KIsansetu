@@ -476,6 +476,77 @@ export interface TransportRouteCalculation {
   pricingSource: 'KisanSetu Configured Vehicle Rates (Not Google Pricing)';
 }
 
+export type TransportRequestStatus =
+  | 'REQUESTED'
+  | 'MATCHING'
+  | 'DRIVER_SELECTED'
+  | 'DRIVER_ACCEPTED'
+  | 'BOOKING_CONFIRMED'
+  | 'DRIVER_EN_ROUTE'
+  | 'ARRIVED_AT_PICKUP'
+  | 'PICKED_UP'
+  | 'IN_TRANSIT'
+  | 'ARRIVED_AT_DESTINATION'
+  | 'DELIVERED'
+  | 'COMPLETED'
+  | 'CANCELLED';
+
+export interface TransportDriverOption {
+  id: string;
+  driverName: string;
+  driverPhone: string;
+  providerName: string;
+  vehicleType: VehicleType;
+  vehicleNumber: string;
+  vehicleModel: string;
+  capacityQuintals: number;
+  capacityText: string;
+  serviceArea: string;
+  currentLocationName?: string;
+  coordinates?: { lat: number; lng: number };
+  distanceToPickupKm: number;
+  etaMinutes: number;
+  ratePerKm: number;
+  estimatedFreight: number;
+  availabilityStatus: 'AVAILABLE' | 'ON_TRIP' | 'OFFLINE';
+  rating: number;
+  completedTrips: number;
+  verifiedStatus: 'VERIFIED' | 'DEMO_VERIFIED' | 'PENDING' | 'REJECTED';
+  badgeNote?: string;
+}
+
+export interface TransportBookingRequest {
+  id: string; // KS-TR-YYYY-XXXXX
+  dealId?: string;
+  lotId?: string;
+  driverId?: string;
+  farmerId: string;
+  farmerName: string;
+  farmerPhone: string;
+  pickupLocation: {
+    name: string;
+    district: string;
+    coordinates: { lat: number; lng: number };
+  };
+  deliveryLocation: {
+    name: string;
+    district: string;
+    coordinates: { lat: number; lng: number };
+  };
+  commodity: ProduceCrop | string;
+  quantityQuintals: number;
+  selectedVehicleType: VehicleType;
+  distanceKm: number;
+  estimatedFreight: number;
+  status: TransportRequestStatus;
+  statusNotes?: string;
+  assignedDriver?: TransportDriverOption;
+  otpStart: string;
+  otpDelivered?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export type RecommendationCategory =
   | 'ALL'
   | 'HIGHEST_NET'

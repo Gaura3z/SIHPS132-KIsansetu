@@ -88,14 +88,14 @@ export const FarmerJourneyStepper: React.FC = () => {
     {
       stepNumber: 4,
       tabId: 'deals',
-      relatedTabs: ['deals', 'transport', 'storage'],
+      relatedTabs: ['deals', 'transport', 'transport-hub', 'storage'],
       title: {
-        en: 'Step 4: Deals, Delivery & Payment',
-        mr: 'पायरी ४: सौदा व बँक पेमेंट',
+        en: 'Step 4: Deals, Transport & Escrow',
+        mr: 'पायरी ४: सौदा, वाहतूक व बँक पेमेंट',
       },
       shortName: {
-        en: 'Escrow Payout',
-        mr: 'बँक पेमेंट',
+        en: 'Deals & Dispatch',
+        mr: 'सौदा व वाहतूक',
       },
       tagline: {
         en: 'Lock contract, live truck tracking & 100% escrow bank transfer',

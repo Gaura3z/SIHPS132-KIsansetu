@@ -447,28 +447,26 @@ export const ScientificStorageView: React.FC = () => {
             />
           </div>
 
-          <div className="p-3 bg-slate-800/80 rounded-xl border border-slate-700">
-            <span className="text-slate-400 block text-[10px] uppercase font-bold">
-              {t.storageCostLabel}
-            </span>
-            <span className="text-lg font-bold text-rose-400 mt-0.5 block">
-              -₹{formatNumber(storageCostTotal)}
-            </span>
-            <span className="text-[10px] text-slate-400">
-              ₹0.73/Qtl/day subsidized
-            </span>
-          </div>
-
-          <div className="p-3 bg-emerald-950/60 rounded-xl border border-emerald-600/40">
-            <span className="text-emerald-300 block text-[10px] uppercase font-bold">
-              {t.storageSurplusLabel}
-            </span>
-            <span className="text-xl font-bold font-serif text-emerald-400 mt-0.5 block">
-              +₹{formatNumber(netStorageSurplus)}
-            </span>
-            <span className="text-[10px] text-emerald-300">
-              +{formatNumber(expectedSurgePerQtl)}/Qtl expected price uptick
-            </span>
+          <div className="p-3 bg-slate-800/80 rounded-xl border border-slate-700 sm:col-span-2 lg:col-span-2 flex items-center justify-between">
+            <div>
+              <span className="text-slate-400 block text-[10px] uppercase font-bold">
+                {t.storageCostLabel}
+              </span>
+              <span className="text-lg font-bold text-rose-400 mt-0.5 block">
+                -₹{formatNumber(storageCostTotal)}
+              </span>
+              <span className="text-[10px] text-slate-400">
+                ₹0.73/Qtl/day subsidized MSWC state tariff
+              </span>
+            </div>
+            <div className="text-right">
+              <span className="text-slate-400 block text-[10px] uppercase font-bold">
+                Daily Rent
+              </span>
+              <span className="text-sm font-semibold text-slate-200">
+                ₹{formatNumber(Math.round((storageCostTotal / Math.max(1, selectedHoldingDays)) * 10) / 10)} / day
+              </span>
+            </div>
           </div>
         </div>
       </div>

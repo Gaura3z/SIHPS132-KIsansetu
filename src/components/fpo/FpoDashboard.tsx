@@ -19,14 +19,24 @@ import { BuyerDemand, ProduceLot } from '../../types.js';
 import { StatCard } from '../common/StatCard.js';
 import { Badge } from '../common/Badge.js';
 import { useLanguage } from '../../context/LanguageContext.js';
+import { useAuth } from '../../context/AuthContext.js';
 
 export const FpoDashboard: React.FC = () => {
+  const { activeTab, setActiveTab } = useAuth();
   const { language, formatNumber } = useLanguage();
   const [lots, setLots] = useState<ProduceLot[]>([]);
   const [demands, setDemands] = useState<BuyerDemand[]>([]);
   const [pooledLots, setPooledLots] = useState<string[]>([]);
   const [poolSuccess, setPoolSuccess] = useState<string | null>(null);
   const [activeFpoTab, setActiveFpoTab] = useState<'POOLING' | 'BUYER_CONTRACTS'>('POOLING');
+
+  useEffect(() => {
+    if (activeTab === 'fpo-demands') {
+      setActiveFpoTab('BUYER_CONTRACTS');
+    } else if (activeTab === 'aggregation' || activeTab === 'dashboard') {
+      setActiveFpoTab('POOLING');
+    }
+  }, [activeTab]);
 
   useEffect(() => {
     Promise.all([fetchProduceLots(), fetchBuyerDemands()])
@@ -137,7 +147,10 @@ export const FpoDashboard: React.FC = () => {
       {/* Navigation Sub-Tabs */}
       <div className="flex border-b border-slate-200 gap-4">
         <button
-          onClick={() => setActiveFpoTab('POOLING')}
+          onClick={() => {
+            setActiveFpoTab('POOLING');
+            setActiveTab('aggregation');
+          }}
           className={`pb-3 text-xs font-bold border-b-2 cursor-pointer transition-colors ${
             activeFpoTab === 'POOLING'
               ? 'border-indigo-600 text-indigo-700'
@@ -147,7 +160,10 @@ export const FpoDashboard: React.FC = () => {
           {language === 'mr' ? '१. शेतकरी लॉट एकत्रिकरण' : '1. Member Smallholder Lot Pooling'}
         </button>
         <button
-          onClick={() => setActiveFpoTab('BUYER_CONTRACTS')}
+          onClick={() => {
+            setActiveFpoTab('BUYER_CONTRACTS');
+            setActiveTab('fpo-demands');
+          }}
           className={`pb-3 text-xs font-bold border-b-2 cursor-pointer transition-colors ${
             activeFpoTab === 'BUYER_CONTRACTS'
               ? 'border-indigo-600 text-indigo-700'

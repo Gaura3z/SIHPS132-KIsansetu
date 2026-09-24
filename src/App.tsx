@@ -28,9 +28,16 @@ import { AgriRideBookingSimulator } from './components/transport/AgriRideBooking
 import { MarketComparisonView } from './components/market/MarketComparisonView.js';
 import { DataAuditView } from './components/admin/DataAuditView.js';
 import { AuthModal } from './components/auth/AuthModal.js';
+import { AuthPage } from './components/auth/AuthPage.js';
+import { TransportBookingHubView } from './components/transport/TransportBookingHubView.js';
 
 const MainLayout: React.FC = () => {
-  const { role, activeTab, isAssistantOpen, setIsAssistantOpen, setActiveTab } = useAuth();
+  const { role, activeTab, isAssistantOpen, setIsAssistantOpen, setActiveTab, isAuthenticated } = useAuth();
+
+  // Audit role-based navigation and component state transitions
+  React.useEffect(() => {
+    console.log(`[KisanSetu Navigation] State Transition Verified -> Role: [${role}], ActiveTab: [${activeTab}], ContainerKey: [${role}-${activeTab}], Authenticated: [${isAuthenticated}]`);
+  }, [role, activeTab, isAuthenticated]);
 
   // Ensure scroll is at the top whenever the page or active tab changes
   React.useEffect(() => {
@@ -60,13 +67,17 @@ const MainLayout: React.FC = () => {
   }, [activeTab]);
 
   const renderContent = () => {
-    // Universal routes accessible to all stakeholders
+    // 1. Universal routes accessible across all 5 stakeholder portals
     if (activeTab === 'deal-history' || activeTab === 'history') {
       return <DealHistoryView />;
     }
 
     if (activeTab === 'ride-booking' || activeTab === 'agri-cab') {
       return <AgriRideBookingSimulator />;
+    }
+
+    if (activeTab === 'transport-hub' || activeTab === 'bookings') {
+      return <TransportBookingHubView />;
     }
 
     if (activeTab === 'market-comparison' || activeTab === 'comparison') {
@@ -77,42 +88,55 @@ const MainLayout: React.FC = () => {
       return <DataAuditView />;
     }
 
-    // Role-specific primary portals
+    if (activeTab === 'grievance') {
+      return <DisputeGrievanceView />;
+    }
+
+    if (activeTab === 'profile') {
+      return <ProfileView />;
+    }
+
+    if (activeTab === 'storage') {
+      return <ScientificStorageView />;
+    }
+
+    if (activeTab === 'transport') {
+      return <FreightCalculatorView />;
+    }
+
+    if (activeTab === 'market') {
+      return <MarketIntelligence />;
+    }
+
+    if (activeTab === 'deals') {
+      return <DealsTrackerView />;
+    }
+
+    // 2. Role-specific primary portals & specialized workspace tabs
     if (role === 'FPO') {
-      if (activeTab === 'market') return <MarketIntelligence />;
-      if (activeTab === 'recommendations' || activeTab === 'net-realisation') return <NetRealisationMatrix />;
-      if (activeTab === 'transport') return <FreightCalculatorView />;
-      if (activeTab === 'storage') return <ScientificStorageView />;
-      if (activeTab === 'deals') return <DealsTrackerView />;
-      if (activeTab === 'grievance') return <DisputeGrievanceView />;
+      if (activeTab === 'recommendations' || activeTab === 'net-realisation') {
+        return <NetRealisationMatrix />;
+      }
       return <FpoDashboard />;
     }
 
     if (role === 'BUYER') {
-      if (activeTab === 'market') return <MarketIntelligence />;
-      if (activeTab === 'deals') return <DealsTrackerView />;
-      if (activeTab === 'grievance') return <DisputeGrievanceView />;
+      if (activeTab === 'offers') {
+        return <OffersView />;
+      }
       return <BuyerDashboard />;
     }
 
     if (role === 'LOGISTICS') {
-      if (activeTab === 'transport') return <FreightCalculatorView />;
-      if (activeTab === 'deals') return <DealsTrackerView />;
-      if (activeTab === 'grievance') return <DisputeGrievanceView />;
       return <LogisticsDashboard />;
     }
 
     if (role === 'ADMIN') {
-      if (activeTab === 'market') return <MarketIntelligence />;
-      if (activeTab === 'deals') return <DealsTrackerView />;
-      if (activeTab === 'grievance') return <DisputeGrievanceView />;
       return <AdminDashboard />;
     }
 
-    // Farmer view switches
+    // 3. Farmer view switches
     switch (activeTab) {
-      case 'market':
-        return <MarketIntelligence />;
       case 'recommendations':
       case 'net-realisation':
         return <NetRealisationMatrix />;
@@ -122,21 +146,16 @@ const MainLayout: React.FC = () => {
         return <BuyerDiscoveryView />;
       case 'offers':
         return <OffersView />;
-      case 'deals':
-        return <DealsTrackerView />;
-      case 'grievance':
-        return <DisputeGrievanceView />;
-      case 'transport':
-        return <FreightCalculatorView />;
-      case 'storage':
-        return <ScientificStorageView />;
-      case 'profile':
-        return <ProfileView />;
       case 'dashboard':
       default:
         return <FarmerDashboard />;
     }
   };
+
+  // If user is not authenticated, show professional specialized KisanSetu AuthPage
+  if (!isAuthenticated) {
+    return <AuthPage />;
+  }
 
   return (
     <div className="min-h-screen bg-[#f8fafc] flex flex-col selection:bg-emerald-100 selection:text-emerald-900">
@@ -147,10 +166,12 @@ const MainLayout: React.FC = () => {
         {/* Desktop / Tablet Sidebar */}
         <Sidebar />
 
-        {/* Dynamic Main Workspace Container */}
+        {/* Dynamic Main Workspace Container with explicit key to ensure instant re-render across roles and tabs */}
         <main className="flex-1 min-w-0 pb-20 md:pb-6">
           {role === 'FARMER' && <FarmerJourneyStepper />}
-          {renderContent()}
+          <div key={`${role}-${activeTab}`} className="w-full animate-in fade-in duration-200">
+            {renderContent()}
+          </div>
         </main>
       </div>
 
