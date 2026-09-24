@@ -21,7 +21,10 @@ import {
   Lock,
   FileSignature,
   PackageCheck,
-  Navigation
+  Navigation,
+  Car,
+  Zap,
+  ExternalLink
 } from 'lucide-react';
 import { fetchDeals, transitionDeal, fileDealGrievance } from '../../services/api.js';
 import { DealLifecycleState, TransactionDeal } from '../../types.js';
@@ -34,6 +37,7 @@ import { MutualDealConfirmationModal } from '../deals/MutualDealConfirmationModa
 import { LogisticsSelectionModal, LogisticsOption } from '../deals/LogisticsSelectionModal.js';
 import { TransporterJobAcceptanceModal } from '../deals/TransporterJobAcceptanceModal.js';
 import { BuyerWeighbridgeModal } from '../deals/BuyerWeighbridgeModal.js';
+import { GoogleRouteModal } from '../common/GoogleRouteModal.js';
 
 export const DealsTrackerView: React.FC = () => {
   const { user, role, setActiveTab } = useAuth();
@@ -78,6 +82,45 @@ export const DealsTrackerView: React.FC = () => {
 
   const currentDeal = deals.find((d) => d.id === selectedDealId) || deals[0];
 
+  // Dual Approval State & Helper: Both Buyer and Seller must approve before completion
+  const isBuyerApproved = !!currentDeal?.settlementApproval?.buyerReleased?.approved || currentDeal?.currentState === 'COMPLETED';
+  const isSellerApproved = !!currentDeal?.settlementApproval?.farmerReceived?.approved || currentDeal?.currentState === 'COMPLETED';
+  const isBothApproved = isBuyerApproved && isSellerApproved;
+
+  const renderApprovalStatusBadge = (approved: boolean, party: 'Buyer' | 'Seller', size: 'sm' | 'md' = 'md') => {
+    return (
+      <div
+        className={`inline-flex items-center gap-1.5 ${
+          size === 'sm' ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'
+        } rounded-full font-bold border transition-all ${
+          approved
+            ? 'bg-emerald-50 text-emerald-900 border-emerald-300 shadow-2xs'
+            : 'bg-amber-50 text-amber-900 border-amber-300'
+        }`}
+      >
+        <span
+          className={`w-2 h-2 rounded-full shrink-0 ${
+            approved ? 'bg-emerald-600' : 'bg-amber-500 animate-pulse'
+          }`}
+        />
+        <span className="text-slate-600 font-semibold">{party}:</span>
+        <span>Approval Status:</span>
+        <span
+          className={`font-black uppercase tracking-wider px-1.5 py-0.5 rounded text-[10px] ${
+            approved ? 'bg-emerald-200/90 text-emerald-950' : 'bg-amber-200/90 text-amber-950'
+          }`}
+        >
+          {approved ? 'Approved' : 'Pending'}
+        </span>
+        {approved ? (
+          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0" />
+        ) : (
+          <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0" />
+        )}
+      </div>
+    );
+  };
+
   const lifecycleOrder: DealLifecycleState[] = [
     'OFFER_ACCEPTED',
     'PHYSICAL_VERIFICATION',
@@ -94,6 +137,111 @@ export const DealsTrackerView: React.FC = () => {
     if (state === 'DISPUTED') return 3;
     const idx = lifecycleOrder.indexOf(state);
     return idx >= 0 ? idx : 0;
+  };
+
+  const getActionDetails = () => {
+    if (!currentDeal) {
+      return { owner: 'Trade Workflow', stepName: 'Processing', description: '', isMyAction: false };
+    }
+
+    switch (currentDeal.currentState) {
+      case 'OFFER_ACCEPTED':
+        return {
+          owner: role === 'BUYER' ? (language === 'mr' ? 'आपली कृती (खरेदीदार)' : 'Action By: You (Buyer)') : (language === 'mr' ? `खरेदीदार (${currentDeal.buyerOrg})` : `Action By: Buyer (${currentDeal.buyerOrg})`),
+          stepName: language === 'mr' ? 'पायरी १: प्रत्यक्ष तपासणी निश्चित करणे' : 'Step 1: Farmgate Inspection Scheduling',
+          description: role === 'BUYER'
+            ? (language === 'mr' ? 'शेतकऱ्याने दिलेला सौदा मंजूर आहे. शेतावर जाऊन प्रतवारी व तपासणीची वेळ निश्चित करा.' : 'You accepted this produce offer. Schedule a farmgate visit to verify quality and harvest specifications.')
+            : (language === 'mr' ? `खरेदीदाराने (${currentDeal.buyerOrg}) सौदा स्वीकारला आहे. प्रत्यक्ष तपासणीची तारीख निश्चित होण्याची प्रतीक्षा.` : `The buyer wants this lot. Awaiting buyer quality assayer to schedule farmgate physical inspection.`),
+          isMyAction: role === 'BUYER' || role === 'ADMIN',
+        };
+      case 'PHYSICAL_VERIFICATION':
+        return {
+          owner: role === 'BUYER' ? (language === 'mr' ? 'आपली कृती (खरेदीदार गुणवत्ता तपासणी)' : 'Action By: You (Buyer Quality Team)') : (language === 'mr' ? `खरेदीदार गुणवत्ता तपासणी (${currentDeal.buyerOrg})` : `Action By: Buyer Quality Team (${currentDeal.buyerOrg})`),
+          stepName: language === 'mr' ? 'पायरी २: प्रत्यक्ष गुणवत्ता व प्रतवारी अहवाल' : 'Step 2: Buyer Physical Quality Verification',
+          description: role === 'BUYER'
+            ? (language === 'mr' ? 'शेतावरील मालाची प्रतवारी तपासा आणि डिजिटल तपासणी अहवाल सादर करा.' : 'Inspect produce quality parameters, grade standards, and issue the verified assay inspection report.')
+            : (language === 'mr' ? `खरेदीदार गुणवत्ता तपासणी करत आहे. अहवाल पूर्ण झाल्यावर सौदा करारासाठी खुला होईल.` : `Buyer quality assayer is conducting farmgate quality check. Dual signatures unlock once verified.`),
+          isMyAction: role === 'BUYER' || role === 'ADMIN',
+        };
+      case 'VERIFICATION_PASSED':
+        const farmerPending = !currentDeal.farmerSignature?.signed;
+        const buyerPending = !currentDeal.buyerSignature?.escrowFunded;
+        return {
+          owner: role === 'FARMER'
+            ? (farmerPending ? (language === 'mr' ? 'आपली कृती (शेतकरी स्वाक्षरी)' : 'Action By: You (Farmer Signature)') : (language === 'mr' ? `प्रतीक्षा: खरेदीदार एस्क्रो (${currentDeal.buyerOrg})` : `Awaiting: Buyer Escrow Lock (${currentDeal.buyerOrg})`))
+            : role === 'BUYER'
+            ? (buyerPending ? (language === 'mr' ? 'आपली कृती (खरेदीदार एस्क्रो जमा)' : 'Action By: You (Buyer 100% Escrow Funding)') : (language === 'mr' ? `प्रतीक्षा: शेतकरी स्वाक्षरी (${currentDeal.farmerName})` : `Awaiting: Farmer Signature (${currentDeal.farmerName})`))
+            : (language === 'mr' ? 'उभयपक्षीय करार (शेतकरी व खरेदीदार)' : 'Action By: Mutual Agreement (Farmer & Buyer)'),
+          stepName: language === 'mr' ? 'पायरी ३: उभयपक्षीय करार व बँक एस्क्रो लॉक' : 'Step 3: Mutual Deal Lock & Escrow Funding',
+          description: (role === 'FARMER' && farmerPending)
+            ? (language === 'mr' ? 'मालाची प्रतवारी पास झाली आहे! सौद्याच्या अटी मान्य करून डिजिटल स्वाक्षरी करा.' : 'Quality verified! Review contract terms and digitally sign produce commitment.')
+            : (role === 'BUYER' && buyerPending)
+            ? (language === 'mr' ? 'सौदा पक्का करण्यासाठी बँकेत १००% एस्क्रो रक्कम जमा करा आणि करारावर स्वाक्षरी करा.' : 'Quality verified! Fund 100% Escrow into bank guarantee and execute contract.')
+            : (language === 'mr' ? 'दोन्ही पक्षांकडून करारावर स्वाक्षरी व बँकेत सुरक्षित एस्क्रो जमा होणे आवश्यक आहे.' : 'Deal locked only when BOTH sides approve: Farmer commits lot and Buyer locks 100% funds into Escrow.'),
+          isMyAction: (role === 'FARMER' && farmerPending) || (role === 'BUYER' && buyerPending) || role === 'ADMIN',
+        };
+      case 'DEAL_CONFIRMED':
+        const isBookingPending = currentDeal.logisticsBooking?.status === 'PENDING_ACCEPTANCE';
+        if (isBookingPending) {
+          return {
+            owner: role === 'LOGISTICS' ? (language === 'mr' ? 'आपली कृती (वाहतूकदार - वाहन वाटप)' : 'Action By: You (Logistics Fleet Assignment)') : (language === 'mr' ? `वाहतूकदार (${currentDeal.logisticsBooking?.providerName})` : `Action By: Transporter (${currentDeal.logisticsBooking?.providerName})`),
+            stepName: language === 'mr' ? 'पायरी ४: वाहतूक स्वीकृती व चालक/वाहन नियुक्ती' : 'Step 4B: Transporter Job Review & Vehicle Assignment',
+            description: role === 'LOGISTICS'
+              ? (language === 'mr' ? `शेतकऱ्याने (${currentDeal.farmerName}) आपल्या वाहनाची मागणी केली आहे. शेताचा पत्ता तपासून चालक व गाडी क्रमांक नियुक्त करा.` : `Farmer ${currentDeal.farmerName} booked your fleet! Review pickup location and assign vehicle number and driver phone.`)
+              : (language === 'mr' ? `वाहतूक मागणी पाठवली आहे. वाहतूकदाराकडून (${currentDeal.logisticsBooking?.providerName}) गाडी नियुक्त होण्याची प्रतीक्षा.` : `Logistics booking dispatched to ${currentDeal.logisticsBooking?.providerName}. Awaiting transporter acceptance and vehicle assignment.`),
+            isMyAction: role === 'LOGISTICS' || role === 'ADMIN',
+          };
+        }
+        return {
+          owner: role === 'FARMER' ? (language === 'mr' ? 'आपली कृती (वाहतूकदार निवडा)' : 'Action By: You (Farmer - Select Logistics)') : (language === 'mr' ? `शेतकरी (${currentDeal.farmerName})` : `Action By: Farmer (${currentDeal.farmerName})`),
+          stepName: language === 'mr' ? 'पायरी ४: शेतमाल वाहतूक पर्याय निवडा' : 'Step 4A: Select Logistics Fleet',
+          description: role === 'FARMER'
+            ? (language === 'mr' ? 'सौदा पक्का झाला आहे! शेतातून माल नेण्यासाठी परवडणारी गाडी किंवा स्वतःची ट्रॅक्टर ट्रॉली निवडा.' : 'Deal confirmed! Choose the best transport fleet (verified local trucks or farmer self-haul) for farmgate pickup.')
+            : (language === 'mr' ? `शेतकरी (${currentDeal.farmerName}) वाहतूकदार निवडत आहे. शेतकऱ्याने मागणी केल्यावर येथे दिसेल.` : `Farmer is selecting logistics option (fleet vs self-haul). Once requested, the booking will appear here for vehicle assignment.`),
+          isMyAction: role === 'FARMER' || role === 'ADMIN',
+        };
+      case 'LOGISTICS_COORDINATED':
+        return {
+          owner: (role === 'FARMER' || role === 'LOGISTICS') ? (language === 'mr' ? 'आपली कृती (शेतकरी व चालक: माल भरून रवाना करा)' : 'Action By: Farmer & Transporter Driver') : (language === 'mr' ? 'शेतकरी व चालक' : 'Farmer & Transporter Driver'),
+          stepName: language === 'mr' ? 'पायरी ५: शेतात माल भरणे व ई-वे बिल सह गाडी रवाना' : 'Step 5: Farmgate Loading & e-Way Bill Dispatch',
+          description: (role === 'FARMER' || role === 'LOGISTICS')
+            ? (language === 'mr' ? `वाहन शेतावर पोहोचले आहे (${currentDeal.logistics?.vehicleNumber || ''}). माल भरून ई-वे बिल सह गाडी रवाना करा.` : `Vehicle ${currentDeal.logistics?.vehicleNumber || ''} assigned at farmgate. Confirm loading and dispatch under GST e-Way bill.`)
+            : (language === 'mr' ? `गाडी शेतावर माल भरत आहे. रवाना झाल्यावर थेट जीपीएस लोकेशन दिसेल.` : `Produce is being loaded at farmgate under assigned truck ${currentDeal.logistics?.vehicleNumber || ''}.`),
+          isMyAction: role === 'FARMER' || role === 'LOGISTICS' || role === 'ADMIN',
+        };
+      case 'DISPATCHED':
+        return {
+          owner: role === 'BUYER' ? (language === 'mr' ? 'आपली कृती (खरेदीदार धरमकाटा पावती)' : 'Action By: You (Buyer Weighbridge Verification)') : (language === 'mr' ? `खरेदीदार (${currentDeal.buyerOrg})` : `Action By: Buyer Receiving Yard (${currentDeal.buyerOrg})`),
+          stepName: language === 'mr' ? 'पायरी ६: गोदामावर काटेकोर धरमकाटा वजन व पोहोच पावती' : 'Step 6: Destination Weighbridge & Delivery Slip',
+          description: role === 'BUYER'
+            ? (language === 'mr' ? 'गाडी गोदामावर पोहोचली आहे. धरमकाट्यावरील gross व tare वजन नोंदवून माल स्वीकारा.' : 'Vehicle arrived at terminal. Verify electronic weighbridge gross & tare slip (काटा पावती) and clear unloading.')
+            : (language === 'mr' ? `गाडी रस्त्यावर आहे (${currentDeal.logistics?.vehicleNumber || ''}). खरेदीदाराच्या गोदामावर वजन पूर्ण होण्याची प्रतीक्षा.` : `In transit to destination under e-Way bill. Buyer receiving yard will record electronic weighbridge receipt upon arrival.`),
+          isMyAction: role === 'BUYER' || role === 'LOGISTICS' || role === 'ADMIN',
+        };
+      case 'DELIVERED':
+        const buyerApprovedStatus = !!currentDeal.settlementApproval?.buyerReleased?.approved;
+        const farmerApprovedStatus = !!currentDeal.settlementApproval?.farmerReceived?.approved;
+        return {
+          owner: language === 'mr' ? 'उभयपक्षीय अंतिम व्यवहार पुष्टी (खरेदीदार व शेतकरी)' : 'Action By: Dual-Party Settlement (Buyer & Farmer)',
+          stepName: language === 'mr' ? 'पायरी ७: अंतिम रक्कम वाटप व पावती उभयपक्षीय मंजुरी' : 'Step 7: Dual-Party Mutual Settlement & Escrow Release',
+          description: !buyerApprovedStatus && !farmerApprovedStatus
+            ? (language === 'mr' ? 'दोन्ही बाजूंची पुष्टी आवश्यक: खरेदीदाराने एस्क्रो मधून रक्कम सोडणे आणि शेतकऱ्याने बँक खात्यात पैसे जमा झाल्याची पुष्टी करणे.' : 'Dual approval required: Buyer must authorize Escrow release, and Farmer must confirm bank receipt.')
+            : !buyerApprovedStatus
+            ? (language === 'mr' ? 'शेतकऱ्याने पुष्टी केली. खरेदीदाराकडून एस्क्रो रक्कम सोडण्याची मंजुरी बाकी आहे.' : 'Farmer acknowledged bank credit. Awaiting Buyer Escrow payout release authorization.')
+            : (language === 'mr' ? 'खरेदीदाराने रक्कम सोडली. शेतकऱ्याकडून थेट बँक खात्यात पैसे जमा झाल्याची पुष्टी बाकी आहे.' : 'Buyer authorized Escrow payout. Awaiting Farmer to confirm bank receipt.'),
+          isMyAction: (role === 'BUYER' && !buyerApprovedStatus) || (role === 'FARMER' && !farmerApprovedStatus) || role === 'ADMIN',
+        };
+      case 'COMPLETED':
+      default:
+        return {
+          owner: language === 'mr' ? 'सौदा १००% पूर्ण' : 'Deal Completed & Settled',
+          stepName: language === 'mr' ? 'सौदा यशस्वीरित्या संपन्न' : 'Transaction 100% Settled',
+          description: language === 'mr'
+            ? `करार पूर्ण झाला, शेतमाल पोहोचवला गेला आणि संपूर्ण रक्कम शेतकऱ्याच्या बँक खात्यात जमा झाली.`
+            : `Contract executed, produce delivered, and full payment credited to farmer bank account with zero mediator cuts.`,
+          isMyAction: false,
+        };
+    }
   };
 
   const handleAdvanceState = async (nextState: DealLifecycleState, notes: string) => {
@@ -273,6 +421,88 @@ export const DealsTrackerView: React.FC = () => {
     setTimeout(() => setActionMessage(null), 4000);
   };
 
+  const handleBuyerReleaseSettlement = async () => {
+    if (!currentDeal) return;
+    const utrRef = `UTR-2026-MH-${Math.floor(Math.random() * 90000 + 10000)}`;
+    const updatedApproval = {
+      ...currentDeal.settlementApproval,
+      buyerReleased: {
+        approved: true,
+        approvedAt: new Date().toISOString(),
+        actorName: currentDeal.buyerOrg || currentDeal.buyerName,
+        utrRef,
+        notes: '100% Escrow disbursement authorized and released to farmer direct account.',
+      },
+    };
+
+    const isFarmerAlsoApproved = !!currentDeal.settlementApproval?.farmerReceived?.approved;
+    // Strict requirement: Both Buyer and Seller must click Approve before marking as COMPLETED
+    const nextState: DealLifecycleState = isFarmerAlsoApproved ? 'COMPLETED' : 'DELIVERED';
+    const notes = isFarmerAlsoApproved
+      ? `Dual-Party Settlement Confirmed: Buyer authorized payout (${utrRef}) and Seller confirmed bank receipt. Transaction marked complete.`
+      : `Buyer approved transaction and Escrow payout (${utrRef}). Waiting for Seller (Farmer) to click Approve before transaction is marked complete.`;
+
+    await transitionDeal(
+      currentDeal.id,
+      nextState,
+      notes,
+      undefined,
+      undefined,
+      {
+        actor: `${currentDeal.buyerOrg} (Buyer Settlement Authority)`,
+        settlementApproval: updatedApproval,
+      }
+    );
+    setActionMessage(
+      isFarmerAlsoApproved
+        ? 'Dual-Party Settlement Completed! Both Buyer and Seller have approved. Transaction marked as complete!'
+        : 'Buyer Approval Status: Approved (1 of 2)! Waiting for Seller (Farmer) to click Approve before transaction is completed.'
+    );
+    loadDeals();
+    setTimeout(() => setActionMessage(null), 4000);
+  };
+
+  const handleFarmerConfirmReceipt = async () => {
+    if (!currentDeal) return;
+    const bankAccountRef = 'Bank of Maharashtra (A/C: **0012)';
+    const updatedApproval = {
+      ...currentDeal.settlementApproval,
+      farmerReceived: {
+        approved: true,
+        approvedAt: new Date().toISOString(),
+        actorName: currentDeal.farmerName,
+        bankAccountRef,
+        notes: 'Full payment received in bank account with zero middleman deductions.',
+      },
+    };
+
+    const isBuyerAlsoApproved = !!currentDeal.settlementApproval?.buyerReleased?.approved;
+    // Strict requirement: Both Buyer and Seller must click Approve before marking as COMPLETED
+    const nextState: DealLifecycleState = isBuyerAlsoApproved ? 'COMPLETED' : 'DELIVERED';
+    const notes = isBuyerAlsoApproved
+      ? `Dual-Party Settlement Confirmed: Both Buyer and Seller approved transaction (${bankAccountRef}). Transaction marked complete.`
+      : `Seller (Farmer) approved transaction (${bankAccountRef}). Waiting for Buyer to click Approve before transaction is marked complete.`;
+
+    await transitionDeal(
+      currentDeal.id,
+      nextState,
+      notes,
+      undefined,
+      undefined,
+      {
+        actor: `${currentDeal.farmerName} (Seller / Farmer Beneficiary)`,
+        settlementApproval: updatedApproval,
+      }
+    );
+    setActionMessage(
+      isBuyerAlsoApproved
+        ? 'Dual-Party Settlement Completed! Both Buyer and Seller have approved. Transaction marked as complete!'
+        : 'Seller Approval Status: Approved (1 of 2)! Waiting for Buyer to click Approve before transaction is completed.'
+    );
+    loadDeals();
+    setTimeout(() => setActionMessage(null), 4000);
+  };
+
   const handleFileDispute = async () => {
     if (!currentDeal) return;
     try {
@@ -342,11 +572,20 @@ export const DealsTrackerView: React.FC = () => {
                 onChange={(e) => setSelectedDealId(e.target.value)}
                 className="bg-transparent text-xs font-bold text-slate-800 focus:outline-none font-mono cursor-pointer"
               >
-                {deals.map((d) => (
-                  <option key={d.id} value={d.id}>
-                    {d.dealNumber} ({d.crop} • ₹{d.totalDealAmount.toLocaleString()})
-                  </option>
-                ))}
+                {deals.map((d) => {
+                  const bApp = !!d.settlementApproval?.buyerReleased?.approved || d.currentState === 'COMPLETED';
+                  const sApp = !!d.settlementApproval?.farmerReceived?.approved || d.currentState === 'COMPLETED';
+                  const statusLabel = d.currentState === 'COMPLETED'
+                    ? 'Both Approved ✓ (Complete)'
+                    : d.currentState === 'DELIVERED'
+                    ? `Buyer: ${bApp ? 'Approved' : 'Pending'} | Seller: ${sApp ? 'Approved' : 'Pending'}`
+                    : d.currentState;
+                  return (
+                    <option key={d.id} value={d.id}>
+                      {d.dealNumber} ({d.crop} • ₹{d.totalDealAmount.toLocaleString()}) — [{statusLabel}]
+                    </option>
+                  );
+                })}
               </select>
             </div>
           )}
@@ -390,6 +629,20 @@ export const DealsTrackerView: React.FC = () => {
                   Farmer: <span className="font-semibold text-slate-800">{currentDeal.farmerName}</span> • Buyer:{' '}
                   <span className="font-semibold text-slate-800">{currentDeal.buyerOrg}</span>
                 </p>
+                {currentDeal.logistics && (
+                  <div className="mt-2">
+                    <a
+                      href={`https://www.google.com/maps/dir/?api=1&origin=${currentDeal.logistics.pickupLocation.lat},${currentDeal.logistics.pickupLocation.lng}&destination=${currentDeal.logistics.deliveryLocation.lat},${currentDeal.logistics.deliveryLocation.lng}&travelmode=driving`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold border border-emerald-200 transition-all hover:shadow-xs cursor-pointer"
+                      title="Open direct Google Maps driving navigation from farmgate to buyer hub"
+                    >
+                      <Navigation className="w-3.5 h-3.5 text-emerald-600" />
+                      <span>Redirect to Google Maps Route ↗</span>
+                    </a>
+                  </div>
+                )}
               </div>
 
               <div className="flex items-center gap-4">
@@ -409,6 +662,50 @@ export const DealsTrackerView: React.FC = () => {
                   <span className="text-xl font-bold font-serif text-emerald-800">
                     ₹{currentDeal.totalDealAmount.toLocaleString()}
                   </span>
+                </div>
+              </div>
+            </div>
+
+            {/* Clear Dual-Party Approval Status Badges & Completion Tracker */}
+            <div className="mt-4 pt-4 border-t border-slate-100 flex flex-col md:flex-row md:items-center justify-between gap-3 bg-gradient-to-r from-slate-50 via-slate-50 to-emerald-50/40 p-4 rounded-xl border border-slate-200">
+              <div className="space-y-0.5">
+                <div className="flex items-center gap-2">
+                  <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <span className="text-xs font-bold text-slate-800 font-serif">
+                    Dual-Party Approval Status (Buyer & Seller)
+                  </span>
+                </div>
+                <p className="text-[11px] text-slate-500">
+                  Both parties must click 'Approve' before transaction is marked as complete
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5">
+                {renderApprovalStatusBadge(isBuyerApproved, 'Buyer')}
+                {renderApprovalStatusBadge(isSellerApproved, 'Seller')}
+
+                <div
+                  className={`text-[11px] font-bold px-3 py-1 rounded-full border flex items-center gap-1.5 ${
+                    isBothApproved
+                      ? 'bg-emerald-100 text-emerald-900 border-emerald-300 font-black'
+                      : 'bg-slate-200/80 text-slate-700 border-slate-300'
+                  }`}
+                >
+                  {isBothApproved ? (
+                    <>
+                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+                      <span>Marked Complete ✓</span>
+                    </>
+                  ) : (
+                    <>
+                      <Clock className="w-3.5 h-3.5 text-amber-700" />
+                      <span>
+                        {isBuyerApproved || isSellerApproved
+                          ? '1 of 2 Approved (Awaiting Final Approval)'
+                          : '0 of 2 Approved (Pending Both)'}
+                      </span>
+                    </>
+                  )}
                 </div>
               </div>
             </div>
@@ -492,64 +789,40 @@ export const DealsTrackerView: React.FC = () => {
                     )}
                   </div>
 
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-md bg-slate-200/80 text-slate-800">
-                        {currentDeal.currentState === 'OFFER_ACCEPTED' && 'Action By: Buyer & Farmer'}
-                        {currentDeal.currentState === 'PHYSICAL_VERIFICATION' && `Action By: Buyer Quality Team (${currentDeal.buyerOrg})`}
-                        {currentDeal.currentState === 'VERIFICATION_PASSED' && 'Action By: Mutual Agreement (Farmer & Buyer)'}
-                        {currentDeal.currentState === 'DEAL_CONFIRMED' && (
-                          currentDeal.logisticsBooking?.status === 'PENDING_ACCEPTANCE'
-                            ? `Action By: Transporter (${currentDeal.logisticsBooking.providerName})`
-                            : 'Action By: Farmer (Select Logistics)'
-                        )}
-                        {currentDeal.currentState === 'LOGISTICS_COORDINATED' && 'Action By: Farmer & Transporter Driver'}
-                        {currentDeal.currentState === 'DISPATCHED' && `Action By: Buyer Receiving Yard (${currentDeal.buyerOrg})`}
-                        {currentDeal.currentState === 'DELIVERED' && 'Action By: ICICI Smart Escrow'}
-                        {currentDeal.currentState === 'COMPLETED' && 'Deal Completed'}
-                      </span>
-                      <span className="text-xs font-bold text-slate-900">
-                        {currentDeal.currentState === 'OFFER_ACCEPTED' && 'Step 1: Farmgate Inspection Scheduling'}
-                        {currentDeal.currentState === 'PHYSICAL_VERIFICATION' && 'Step 2: Buyer Physical Quality Verification'}
-                        {currentDeal.currentState === 'VERIFICATION_PASSED' && 'Step 3: Mutual Deal Lock & Escrow Funding'}
-                        {currentDeal.currentState === 'DEAL_CONFIRMED' && (
-                          currentDeal.logisticsBooking?.status === 'PENDING_ACCEPTANCE'
-                            ? 'Step 4B: Transporter Job Review & Vehicle Assignment'
-                            : 'Step 4A: Select Logistics Fleet'
-                        )}
-                        {currentDeal.currentState === 'LOGISTICS_COORDINATED' && 'Step 5: Farmgate Loading & e-Way Bill Dispatch'}
-                        {currentDeal.currentState === 'DISPATCHED' && 'Step 6: Destination Weighbridge & Delivery Slip'}
-                        {currentDeal.currentState === 'DELIVERED' && 'Step 7: Instant Escrow Disbursal to Farmer Bank'}
-                        {currentDeal.currentState === 'COMPLETED' && 'Transaction 100% Settled'}
-                      </span>
-                    </div>
+                  {(() => {
+                    const actionDetails = getActionDetails();
+                    return (
+                      <div>
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-md ${
+                              actionDetails.isMyAction
+                                ? 'bg-emerald-600 text-white shadow-xs font-black'
+                                : 'bg-slate-200/80 text-slate-800'
+                            }`}
+                          >
+                            {actionDetails.owner}
+                          </span>
+                          <span className="text-xs font-bold text-slate-900">
+                            {actionDetails.stepName}
+                          </span>
+                        </div>
 
-                    <p className="text-[11px] text-slate-500 mt-0.5">
-                      {currentDeal.currentState === 'OFFER_ACCEPTED' &&
-                        'The buyer wants this lot. Schedule physical farmgate inspection to verify moisture and FAQ grade.'}
-                      {currentDeal.currentState === 'PHYSICAL_VERIFICATION' &&
-                        'Physical verification is done by the buyer or certified assayer, inspecting produce quality and seller track record.'}
-                      {currentDeal.currentState === 'VERIFICATION_PASSED' &&
-                        'Deal locked only when BOTH sides approve: Farmer commits the lot and Buyer locks 100% funds into ICICI Escrow.'}
-                      {currentDeal.currentState === 'DEAL_CONFIRMED' && (
-                        currentDeal.logisticsBooking?.status === 'PENDING_ACCEPTANCE'
-                          ? `Booking dispatched to ${currentDeal.logisticsBooking.providerName}. Transporter must review pickup, farmer details, and assign driver.`
-                          : 'Farmer chooses the best transport option (fleet or self-haul). Selected provider will receive the trip request.'
-                      )}
-                      {currentDeal.currentState === 'LOGISTICS_COORDINATED' &&
-                        'Vehicle assigned and at farmgate. Farmer and driver confirm loading and dispatch under e-Way bill.'}
-                      {currentDeal.currentState === 'DISPATCHED' &&
-                        'In transit to destination. Buyer terminal verifies vehicle arrival, Dharam Kanta gross/tare slip, and accepts lot.'}
-                      {currentDeal.currentState === 'DELIVERED' &&
-                        'Weighbridge verified. Smart Escrow gateway is ready to disburse 100% payout directly to farmer bank account.'}
-                      {currentDeal.currentState === 'COMPLETED' &&
-                        'Contract executed, produce delivered, and full payment credited to farmer account with zero mediator cuts.'}
-                    </p>
-                  </div>
+                        <p className="text-[11px] text-slate-500 mt-0.5">
+                          {actionDetails.description}
+                        </p>
+                      </div>
+                    );
+                  })()}
                 </div>
 
                 {/* Status indicator on right */}
-                {currentDeal.currentState === 'VERIFICATION_PASSED' && (
+                {(currentDeal.currentState === 'DELIVERED' || currentDeal.currentState === 'COMPLETED') ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    {renderApprovalStatusBadge(isBuyerApproved, 'Buyer', 'sm')}
+                    {renderApprovalStatusBadge(isSellerApproved, 'Seller', 'sm')}
+                  </div>
+                ) : currentDeal.currentState === 'VERIFICATION_PASSED' ? (
                   <div className="flex items-center gap-2 text-[10px] font-bold">
                     <span className={`px-2 py-1 rounded-lg border ${
                       currentDeal.farmerSignature?.signed
@@ -566,129 +839,561 @@ export const DealsTrackerView: React.FC = () => {
                       {currentDeal.buyerSignature?.escrowFunded ? '✓ Buyer Escrow Funded' : '⏳ Buyer Escrow Pending'}
                     </span>
                   </div>
-                )}
+                ) : null}
               </div>
 
               {/* Action Buttons Row */}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-2">
-                  {/* Step 1 */}
+                  {/* Step 1: Farmgate Inspection Scheduling */}
                   {currentDeal.currentState === 'OFFER_ACCEPTED' && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleAdvanceState(
-                          'PHYSICAL_VERIFICATION',
-                          'Assay team scheduled for farmgate sample test at Khedgaon.'
-                        )
-                      }
-                      className="px-4 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-2"
-                    >
-                      <User className="w-3.5 h-3.5" />
-                      <span>Step 1: Schedule Farmgate Physical Inspection (Buyer & Farmer) →</span>
-                    </button>
+                    <>
+                      {role === 'BUYER' || role === 'ADMIN' ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleAdvanceState(
+                              'PHYSICAL_VERIFICATION',
+                              'Assay team scheduled for farmgate sample test at Khedgaon.'
+                            )
+                          }
+                          className="px-4 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold transition-all shadow-xs cursor-pointer flex items-center gap-2"
+                        >
+                          <User className="w-3.5 h-3.5" />
+                          <span>
+                            {language === 'mr'
+                              ? 'खरेदीदार: प्रत्यक्ष तपासणी निश्चित करा →'
+                              : 'Buyer Action: Schedule Farmgate Physical Inspection →'}
+                          </span>
+                        </button>
+                      ) : (
+                        <div className="px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold flex items-center gap-2">
+                          <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                          <span>
+                            {language === 'mr'
+                              ? `खरेदीदाराकडून (${currentDeal.buyerOrg}) प्रत्यक्ष तपासणीची तारीख निश्चित होण्याची प्रतीक्षा.`
+                              : `Waiting for Buyer (${currentDeal.buyerOrg}) to schedule farmgate quality inspection.`}
+                          </span>
+                        </div>
+                      )}
+                    </>
                   )}
 
-                  {/* Step 2: Buyer Physical Verification */}
+                  {/* Step 2: Buyer Physical Quality Verification */}
                   {currentDeal.currentState === 'PHYSICAL_VERIFICATION' && (
-                    <button
-                      type="button"
-                      onClick={() => setShowBuyerAssayModal(true)}
-                      className="px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold transition-all shadow-md hover:shadow-lg cursor-pointer flex items-center gap-2"
-                    >
-                      <FileCheck2 className="w-4 h-4 text-blue-200" />
-                      <span>Open Buyer Quality Verification Cockpit (तपासणी व प्रतवारी अहवाल) →</span>
-                    </button>
+                    <>
+                      {role === 'BUYER' || role === 'ADMIN' ? (
+                        <button
+                          type="button"
+                          onClick={() => setShowBuyerAssayModal(true)}
+                          className="px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold transition-all shadow-md hover:shadow-lg cursor-pointer flex items-center gap-2"
+                        >
+                          <FileCheck2 className="w-4 h-4 text-blue-200" />
+                          <span>
+                            {language === 'mr'
+                              ? 'खरेदीदार: गुणवत्ता तपासणी व प्रतवारी अहवाल भरा →'
+                              : 'Buyer Action: Open Quality Inspection Cockpit (प्रतवारी अहवाल) →'}
+                          </span>
+                        </button>
+                      ) : (
+                        <div className="px-3.5 py-2 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs font-semibold flex items-center gap-2">
+                          <Clock className="w-4 h-4 text-blue-600 shrink-0" />
+                          <span>
+                            {language === 'mr'
+                              ? `खरेदीदार गुणवत्ता तपासणी करत आहे. अहवाल पास झाल्यावर करार स्वाक्षरी करता येईल.`
+                              : `Buyer quality assayer is conducting farmgate quality check. You will be prompted to lock deal once approved.`}
+                          </span>
+                        </div>
+                      )}
+                    </>
                   )}
 
-                  {/* Step 3: Mutual Deal Lock */}
+                  {/* Step 3: Mutual Deal Lock & Escrow Funding */}
                   {currentDeal.currentState === 'VERIFICATION_PASSED' && (
-                    <button
-                      type="button"
-                      onClick={() => setShowMutualConfirmModal(true)}
-                      className="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all shadow-md hover:shadow-lg cursor-pointer flex items-center gap-2"
-                    >
-                      <Lock className="w-4 h-4 text-emerald-200" />
-                      <span>Open Dual Deal Locking & Escrow Console (उभयपक्षीय करार व एस्क्रो) →</span>
-                    </button>
+                    <>
+                      {role === 'FARMER' ? (
+                        !currentDeal.farmerSignature?.signed ? (
+                          <button
+                            type="button"
+                            onClick={() => setShowMutualConfirmModal(true)}
+                            className="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all shadow-md hover:shadow-lg cursor-pointer flex items-center gap-2"
+                          >
+                            <Lock className="w-4 h-4 text-emerald-200" />
+                            <span>
+                              {language === 'mr'
+                                ? 'शेतकरी स्वाक्षरी: सौदा लॉक करा व संमती द्या →'
+                                : 'Farmer Action: Review & Sign Produce Commitment Contract →'}
+                            </span>
+                          </button>
+                        ) : (
+                          <div className="px-3.5 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center gap-2">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                            <span>
+                              {language === 'mr'
+                                ? `आपली स्वाक्षरी पूर्ण झाली! खरेदीदाराकडून (${currentDeal.buyerOrg}) बँकेत १००% एस्क्रो जमा होण्याची प्रतीक्षा.`
+                                : `✓ You have signed! Waiting for Buyer (${currentDeal.buyerOrg}) to fund 100% Escrow in bank guarantee.`}
+                            </span>
+                          </div>
+                        )
+                      ) : role === 'BUYER' ? (
+                        !currentDeal.buyerSignature?.escrowFunded ? (
+                          <button
+                            type="button"
+                            onClick={() => setShowMutualConfirmModal(true)}
+                            className="px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold transition-all shadow-md hover:shadow-lg cursor-pointer flex items-center gap-2"
+                          >
+                            <Lock className="w-4 h-4 text-blue-200" />
+                            <span>
+                              {language === 'mr'
+                                ? 'खरेदीदार: १००% एस्क्रो रक्कम बँकेत जमा करा व करार करा →'
+                                : 'Buyer Action: Fund 100% Escrow & Execute Purchase Contract →'}
+                            </span>
+                          </button>
+                        ) : (
+                          <div className="px-3.5 py-2 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs font-semibold flex items-center gap-2">
+                            <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
+                            <span>
+                              {language === 'mr'
+                                ? `एस्क्रो रक्कम सुरक्षित जमा झाली! शेतकऱ्याच्या (${currentDeal.farmerName}) स्वाक्षरीची प्रतीक्षा.`
+                                : `✓ Escrow locked! Waiting for Farmer (${currentDeal.farmerName}) to sign harvest commitment.`}
+                            </span>
+                          </div>
+                        )
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setShowMutualConfirmModal(true)}
+                          className="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all shadow-md hover:shadow-lg cursor-pointer flex items-center gap-2"
+                        >
+                          <Lock className="w-4 h-4 text-emerald-200" />
+                          <span>Open Dual Deal Locking & Escrow Console (उभयपक्षीय करार व एस्क्रो) →</span>
+                        </button>
+                      )}
+                    </>
                   )}
 
                   {/* Step 4: Logistics Selection (Farmer) OR Transporter Acceptance */}
                   {currentDeal.currentState === 'DEAL_CONFIRMED' && (
                     <>
                       {currentDeal.logisticsBooking?.status === 'PENDING_ACCEPTANCE' ? (
-                        <button
-                          type="button"
-                          onClick={() => setShowTransporterAcceptModal(true)}
-                          className="px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-all shadow-md hover:shadow-lg cursor-pointer flex items-center gap-2"
-                        >
-                          <Truck className="w-4 h-4 text-amber-200" />
-                          <span>Review & Accept Trip as Transporter ({currentDeal.logisticsBooking.providerName}) →</span>
-                        </button>
-                      ) : (
+                        role === 'LOGISTICS' || role === 'ADMIN' ? (
+                          <button
+                            type="button"
+                            onClick={() => setShowTransporterAcceptModal(true)}
+                            className="px-5 py-2.5 rounded-xl bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold transition-all shadow-md hover:shadow-lg cursor-pointer flex items-center gap-2 animate-pulse"
+                          >
+                            <Truck className="w-4 h-4 text-amber-100" />
+                            <span>
+                              {language === 'mr'
+                                ? `वाहतूकदार कृती: काम स्वीकारा व गाडी/चालक नियुक्त करा (${currentDeal.logisticsBooking.providerName}) →`
+                                : `Transporter Action: Review & Accept Trip (${currentDeal.logisticsBooking.providerName}) →`}
+                            </span>
+                          </button>
+                        ) : (
+                          <div className="px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold flex items-center gap-2">
+                            <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                            <span>
+                              {language === 'mr'
+                                ? `वाहतूक मागणी पाठवली (${currentDeal.logisticsBooking.providerName})! वाहतूकदाराकडून वाहन व चालक नियुक्त होण्याची प्रतीक्षा.`
+                                : `Logistics booking dispatched to ${currentDeal.logisticsBooking.providerName}. Waiting for transporter to accept and assign driver.`}
+                            </span>
+                          </div>
+                        )
+                      ) : role === 'FARMER' || role === 'ADMIN' ? (
                         <button
                           type="button"
                           onClick={() => setShowLogisticsSelectModal(true)}
                           className="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all shadow-md hover:shadow-lg cursor-pointer flex items-center gap-2"
                         >
                           <Truck className="w-4 h-4 text-emerald-200" />
-                          <span>Select Best Logistics Option for Farmgate Pickup (वाहतूकदार निवडा) →</span>
+                          <span>
+                            {language === 'mr'
+                              ? 'शेतकरी कृती: शेतमाल वाहतूकदार किंवा स्वतःची गाडी निवडा (वाहतूकदार निवडा) →'
+                              : 'Farmer Action: Select Best Logistics Option for Farmgate Pickup →'}
+                          </span>
                         </button>
+                      ) : (
+                        <div className="px-3.5 py-2 rounded-xl bg-amber-50 border border-amber-200 text-amber-900 text-xs font-semibold flex items-center gap-2">
+                          <Clock className="w-4 h-4 text-amber-600 shrink-0" />
+                          <span>
+                            {language === 'mr'
+                              ? `शेतकऱ्याने (${currentDeal.farmerName}) अजून वाहतूक निवडलेली नाही. शेतकऱ्याने तुमची गाडी मागवल्यावर येथे मागणी दिसेल.`
+                              : `Waiting for Farmer (${currentDeal.farmerName}) to select transport fleet. Booking request will appear here once submitted.`}
+                          </span>
+                        </div>
                       )}
                     </>
                   )}
 
                   {/* Step 5: Farmgate Loading & Dispatch */}
                   {currentDeal.currentState === 'LOGISTICS_COORDINATED' && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleAdvanceState(
-                          'DISPATCHED',
-                          `Produce loaded on vehicle ${currentDeal.logistics?.vehicleNumber || 'MH-15-EG-4421'} and dispatched under e-Way bill.`
-                        )
-                      }
-                      className="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all shadow-md hover:shadow-lg cursor-pointer flex items-center gap-2"
-                    >
-                      <ArrowRight className="w-4 h-4 text-emerald-200" />
-                      <span>Confirm Loading & Dispatch Truck with e-Way Bill (Farmer & Driver) →</span>
-                    </button>
+                    <>
+                      {role === 'FARMER' || role === 'LOGISTICS' || role === 'ADMIN' ? (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleAdvanceState(
+                              'DISPATCHED',
+                              `Produce loaded on vehicle ${currentDeal.logistics?.vehicleNumber || 'MH-15-EG-4421'} and dispatched under e-Way bill.`
+                            )
+                          }
+                          className="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all shadow-md hover:shadow-lg cursor-pointer flex items-center gap-2"
+                        >
+                          <ArrowRight className="w-4 h-4 text-emerald-200" />
+                          <span>
+                            {language === 'mr'
+                              ? `शेतकरी व चालक: माल भरून ई-वे बिल सह गाडी रवाना करा (${currentDeal.logistics?.vehicleNumber || 'MH-15-EG-4421'}) →`
+                              : `Confirm Loading & Dispatch Truck with e-Way Bill (${currentDeal.logistics?.vehicleNumber || 'MH-15-EG-4421'}) →`}
+                          </span>
+                        </button>
+                      ) : (
+                        <div className="px-3.5 py-2 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs font-semibold flex items-center gap-2">
+                          <Truck className="w-4 h-4 text-blue-600 shrink-0" />
+                          <span>
+                            {language === 'mr'
+                              ? `गाडी नियुक्त झाली (${currentDeal.logistics?.vehicleNumber || ''}). शेतावर माल भरून निघण्याची प्रतीक्षा.`
+                              : `Vehicle ${currentDeal.logistics?.vehicleNumber || ''} assigned. Awaiting farmgate loading and dispatch.`}
+                          </span>
+                        </div>
+                      )}
+                    </>
                   )}
 
                   {/* Step 6: Buyer Weighbridge & Delivery */}
                   {currentDeal.currentState === 'DISPATCHED' && (
-                    <button
-                      type="button"
-                      onClick={() => setShowBuyerWeighbridgeModal(true)}
-                      className="px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold transition-all shadow-md hover:shadow-lg cursor-pointer flex items-center gap-2"
-                    >
-                      <Scale className="w-4 h-4 text-blue-200" />
-                      <span>Verify Destination Electronic Weighbridge Slip (धरमकाटा पावती) →</span>
-                    </button>
+                    <>
+                      {role === 'BUYER' || role === 'ADMIN' ? (
+                        <button
+                          type="button"
+                          onClick={() => setShowBuyerWeighbridgeModal(true)}
+                          className="px-5 py-2.5 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold transition-all shadow-md hover:shadow-lg cursor-pointer flex items-center gap-2"
+                        >
+                          <Scale className="w-4 h-4 text-blue-200" />
+                          <span>
+                            {language === 'mr'
+                              ? 'खरेदीदार: धरमकाटा इलेक्ट्रॉनिक वजन पावती नोंदवा व माल स्वीकारा →'
+                              : 'Buyer Action: Verify Destination Electronic Weighbridge Slip (काटा पावती) →'}
+                          </span>
+                        </button>
+                      ) : role === 'LOGISTICS' ? (
+                        <div className="flex flex-wrap items-center gap-2">
+                          <div className="px-3.5 py-2 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs font-semibold flex items-center gap-2">
+                            <Navigation className="w-4 h-4 text-blue-600 shrink-0" />
+                            <span>
+                              {language === 'mr'
+                                ? `गाडी रस्त्यावर आहे (${currentDeal.logistics?.vehicleNumber || ''}). खरेदीदार वजन पावती नोंदवेल.`
+                                : `Vehicle ${currentDeal.logistics?.vehicleNumber || ''} in active transit to ${currentDeal.buyerOrg}.`}
+                            </span>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() =>
+                              handleAdvanceState(
+                                'DELIVERED',
+                                'Transporter confirmed truck arrival at buyer receiving terminal.'
+                              )
+                            }
+                            className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
+                          >
+                            <Check className="w-3.5 h-3.5 text-emerald-400" />
+                            <span>{language === 'mr' ? 'गाडी पोहोचल्याची नोंद करा' : 'Mark Arrived at Terminal'}</span>
+                          </button>
+                        </div>
+                      ) : (
+                        <div className="px-3.5 py-2 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs font-semibold flex items-center gap-2">
+                          <Truck className="w-4 h-4 text-blue-600 shrink-0" />
+                          <span>
+                            {language === 'mr'
+                              ? `गाडी रस्त्यावर आहे (${currentDeal.logistics?.vehicleNumber || ''}) • गोदामावर काटेकोर वजन झाल्यावर थेट खात्यात पैसे जमा होतील.`
+                              : `In transit under e-Way bill (${currentDeal.logistics?.vehicleNumber || ''}). Awaiting destination weighbridge slip at ${currentDeal.buyerOrg}.`}
+                          </span>
+                        </div>
+                      )}
+                    </>
                   )}
 
-                  {/* Step 7: Escrow Disbursal */}
+                  {/* Step 7: Mutual Dual-Party Settlement Approval */}
                   {currentDeal.currentState === 'DELIVERED' && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        handleAdvanceState(
-                          'COMPLETED',
-                          'Payment released from Escrow directly to farmer bank account (MAHB000012).'
-                        )
-                      }
-                      className="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all shadow-md hover:shadow-lg cursor-pointer flex items-center gap-2"
-                    >
-                      <ShieldCheck className="w-4 h-4 text-emerald-200" />
-                      <span>Release Escrow & Disburse 100% Payout to Farmer Bank A/C ✓</span>
-                    </button>
+                    <div className="w-full space-y-3 pt-2">
+                      <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/90 border border-amber-200/90 space-y-4">
+                        {/* Header Row */}
+                        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-amber-200">
+                          <div className="flex items-start gap-2.5">
+                            <ShieldCheck className="w-5 h-5 text-amber-700 shrink-0 mt-0.5" />
+                            <div>
+                              <div className="flex items-center gap-2">
+                                <span className="font-bold text-sm text-amber-950 font-serif block">
+                                  {language === 'mr'
+                                    ? 'उभयपक्षीय अंतिम व्यवहार पुष्टी (दोन्ही पक्षांची मंजुरी अनिवार्य)'
+                                    : 'Step 7: Dual-Party Final Approval & Escrow Settlement'}
+                                </span>
+                              </div>
+                              <span className="text-[11px] text-amber-800">
+                                {language === 'mr'
+                                  ? 'सौदा पूर्ण करण्यासाठी खरेदीदार आणि शेतकरी (विक्रेता) दोघांनी स्वतंत्रपणे "मंजूर" (Approve) बटनावर क्लिक करणे अनिवार्य आहे.'
+                                  : 'Both Buyer and Seller must click their respective "Approve" button before this transaction is marked as complete.'}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="text-[11px] font-bold text-amber-900 bg-amber-100/90 px-3 py-1 rounded-full border border-amber-300 shrink-0">
+                              Escrow Locked: ₹{currentDeal.totalDealAmount.toLocaleString()}
+                            </span>
+                          </div>
+                        </div>
+
+                        {/* Explicit Mutual Completion Rule Banner */}
+                        <div className={`p-3 rounded-xl border flex items-center gap-2.5 text-xs font-medium ${
+                          !isBuyerApproved && !isSellerApproved
+                            ? 'bg-amber-100/70 border-amber-300 text-amber-900'
+                            : isBuyerApproved && !isSellerApproved
+                            ? 'bg-blue-50 border-blue-200 text-blue-900'
+                            : !isBuyerApproved && isSellerApproved
+                            ? 'bg-purple-50 border-purple-200 text-purple-900'
+                            : 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                        }`}>
+                          {!isBuyerApproved && !isSellerApproved ? (
+                            <>
+                              <AlertCircle className="w-4 h-4 text-amber-700 shrink-0" />
+                              <span>
+                                <strong>Pending Dual Approvals (0 of 2):</strong> Both the Buyer and Seller (Farmer) must click <strong>"Approve"</strong> to release payment and mark this transaction complete.
+                              </span>
+                            </>
+                          ) : isBuyerApproved && !isSellerApproved ? (
+                            <>
+                              <Clock className="w-4 h-4 text-blue-600 shrink-0" />
+                              <span>
+                                <strong>1 of 2 Approved (Buyer Approved ✓):</strong> Transaction remains in <em>Pending</em> status until the <strong>Seller (Farmer)</strong> clicks <strong>"Approve"</strong>.
+                              </span>
+                            </>
+                          ) : !isBuyerApproved && isSellerApproved ? (
+                            <>
+                              <Clock className="w-4 h-4 text-purple-600 shrink-0" />
+                              <span>
+                                <strong>1 of 2 Approved (Seller Approved ✓):</strong> Transaction remains in <em>Pending</em> status until the <strong>Buyer</strong> clicks <strong>"Approve"</strong>.
+                              </span>
+                            </>
+                          ) : (
+                            <>
+                              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                              <span>
+                                <strong>Mutual Dual Approval Granted (2 of 2)!</strong> Both parties approved. Transaction is finalized and marked complete.
+                              </span>
+                            </>
+                          )}
+                        </div>
+
+                        {/* Dual Approval Action Cards */}
+                        <div className="grid grid-cols-1 md:grid-cols-2 gap-3.5 pt-1">
+                          {/* Card 1: Buyer Approval Card */}
+                          <div className={`p-4 rounded-xl border transition-all ${
+                            isBuyerApproved
+                              ? 'bg-emerald-50/90 border-emerald-300 ring-1 ring-emerald-200'
+                              : 'bg-white border-amber-200/90 shadow-xs'
+                          }`}>
+                            <div className="flex items-center justify-between gap-2 mb-3">
+                              <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                <Building2 className="w-4 h-4 text-blue-600" />
+                                <span>1. Buyer Approval</span>
+                              </span>
+                              {renderApprovalStatusBadge(isBuyerApproved, 'Buyer', 'sm')}
+                            </div>
+
+                            {isBuyerApproved ? (
+                              <div className="text-[11px] text-emerald-900 space-y-1.5 bg-emerald-100/60 p-3 rounded-lg border border-emerald-200">
+                                <div className="flex items-center gap-1.5 font-bold text-emerald-800">
+                                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                                  <span>Approval Granted by Buyer (Approved ✓)</span>
+                                </div>
+                                <p className="font-semibold text-slate-800">
+                                  Authorized by: {currentDeal.settlementApproval?.buyerReleased?.actorName || currentDeal.buyerOrg}
+                                </p>
+                                <p className="font-mono text-[10px] text-emerald-700">
+                                  Escrow Disbursal UTR: {currentDeal.settlementApproval?.buyerReleased?.utrRef || 'UTR-2026-MH-98421'}
+                                </p>
+                                <p className="text-[10px] text-slate-500">
+                                  Approved on: {currentDeal.settlementApproval?.buyerReleased?.approvedAt ? new Date(currentDeal.settlementApproval.buyerReleased.approvedAt).toLocaleString() : 'Just now'}
+                                </p>
+                              </div>
+                            ) : (
+                              <div className="space-y-3">
+                                <p className="text-[11px] text-slate-600 leading-relaxed">
+                                  Buyer reviews destination electronic weighbridge slip and authorizes Escrow release of ₹{currentDeal.totalDealAmount.toLocaleString()} to farmer.
+                                </p>
+                                <button
+                                  type="button"
+                                  onClick={handleBuyerReleaseSettlement}
+                                  className="w-full py-2.5 px-4 rounded-xl bg-blue-700 hover:bg-blue-800 active:scale-[0.99] text-white text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer"
+                                >
+                                  <Check className="w-4 h-4 text-white" />
+                                  <span>
+                                    {role === 'BUYER' || role === 'ADMIN'
+                                      ? `Approve (Buyer): Release ₹${currentDeal.totalDealAmount.toLocaleString()} Escrow`
+                                      : `Approve (Buyer) [Simulate Buyer Approval]`}
+                                  </span>
+                                </button>
+                                <span className="text-[10px] text-slate-400 block text-center font-medium">
+                                  Status: Pending Buyer Click
+                                </span>
+                              </div>
+                            )}
+                          </div>
+
+                          {/* Card 2: Seller Approval (Farmer) Card */}
+                          <div className={`p-4 rounded-xl border transition-all ${
+                            isSellerApproved
+                              ? 'bg-emerald-50/90 border-emerald-300 ring-1 ring-emerald-200'
+                              : 'bg-white border-amber-200/90 shadow-xs'
+                          }`}>
+                            <div className="flex items-center justify-between gap-2 mb-3">
+                              <span className="text-xs font-bold text-slate-800 flex items-center gap-1.5">
+                                <User className="w-4 h-4 text-emerald-600" />
+                                <span>2. Seller Approval (Farmer)</span>
+                              </span>
+                              {renderApprovalStatusBadge(isSellerApproved, 'Seller', 'sm')}
+                            </div>
+
+                            {isSellerApproved ? (
+                              <div className="text-[11px] text-emerald-900 space-y-1.5 bg-emerald-100/60 p-3 rounded-lg border border-emerald-200">
+                                <div className="flex items-center gap-1.5 font-bold text-emerald-800">
+                                  <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                                  <span>Approval Granted by Seller (Approved ✓)</span>
+                                </div>
+                                <p className="font-semibold text-slate-800">
+                                  Confirmed by: {currentDeal.settlementApproval?.farmerReceived?.actorName || currentDeal.farmerName}
+                                </p>
+                                <p className="font-mono text-[10px] text-emerald-700">
+                                  Credited Bank A/C: {currentDeal.settlementApproval?.farmerReceived?.bankAccountRef || 'Bank of Maharashtra (**0012)'}
+                                </p>
+                                <p className="text-[10px] text-slate-500">
+                                  Approved on: {currentDeal.settlementApproval?.farmerReceived?.approvedAt ? new Date(currentDeal.settlementApproval.farmerReceived.approvedAt).toLocaleString() : 'Just now'}
+                                </p>
+                              </div>
+                            ) : (
+                              <div className="space-y-3">
+                                <p className="text-[11px] text-slate-600 leading-relaxed">
+                                  Seller (Farmer) verifies direct bank account receipt of ₹{currentDeal.totalDealAmount.toLocaleString()} with zero intermediary deductions.
+                                </p>
+                                <button
+                                  type="button"
+                                  onClick={handleFarmerConfirmReceipt}
+                                  className="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer"
+                                >
+                                  <Check className="w-4 h-4 text-white" />
+                                  <span>
+                                    {role === 'FARMER' || role === 'ADMIN'
+                                      ? `Approve (Seller): Confirm ₹${currentDeal.totalDealAmount.toLocaleString()} Bank Receipt`
+                                      : `Approve (Seller) [Simulate Seller Approval]`}
+                                  </span>
+                                </button>
+                                <span className="text-[10px] text-slate-400 block text-center font-medium">
+                                  Status: Pending Seller Click
+                                </span>
+                              </div>
+                            )}
+                          </div>
+                        </div>
+
+                        {/* Mutual Approval Checklist Summary */}
+                        <div className="bg-white/80 border border-amber-200/80 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <span className="font-bold text-slate-700 font-serif">Dual Approval Checklist:</span>
+                            <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                              isBuyerApproved
+                                ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                : 'bg-amber-100 text-amber-800 border-amber-300'
+                            }`}>
+                              Buyer: {isBuyerApproved ? 'Approved ✓' : 'Pending ⏳'}
+                            </span>
+                            <span className={`px-2.5 py-0.5 rounded-full text-[10px] font-bold border ${
+                              isSellerApproved
+                                ? 'bg-emerald-100 text-emerald-800 border-emerald-300'
+                                : 'bg-amber-100 text-amber-800 border-amber-300'
+                            }`}>
+                              Seller: {isSellerApproved ? 'Approved ✓' : 'Pending ⏳'}
+                            </span>
+                          </div>
+
+                          <div className="text-[11px] font-bold text-slate-600 flex items-center gap-1.5">
+                            <Lock className="w-3.5 h-3.5 text-slate-400" />
+                            <span>
+                              {isBothApproved
+                                ? 'Status: 100% Approved & Complete'
+                                : 'Status: Marked complete only when BOTH parties approve'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
                   )}
 
-                  {/* Step 8: Completed */}
+                  {/* Step 8: Completed with Mutual Approvals Proof */}
                   {currentDeal.currentState === 'COMPLETED' && (
-                    <div className="px-4 py-2 rounded-xl bg-emerald-100 text-emerald-900 text-xs font-bold flex items-center gap-2">
-                      <CheckCircle2 className="w-4 h-4 text-emerald-700" />
-                      <span>Transaction Complete • ₹{currentDeal.totalDealAmount.toLocaleString()} Disbursed</span>
+                    <div className="w-full space-y-3">
+                      <div className="p-4 sm:p-5 rounded-2xl bg-emerald-50 border border-emerald-200 space-y-3.5">
+                        <div className="flex items-start gap-3">
+                          <div className="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0">
+                            <ShieldCheck className="w-5 h-5" />
+                          </div>
+                          <div>
+                            <div className="flex items-center gap-2">
+                              <span className="text-[10px] font-black uppercase px-2 py-0.5 rounded bg-emerald-200/80 text-emerald-900">
+                                DEAL COMPLETED & SETTLED
+                              </span>
+                              <span className="text-xs font-bold text-emerald-900">
+                                Transaction 100% Settled
+                              </span>
+                            </div>
+                            <p className="text-xs text-slate-600 mt-1">
+                              Both Buyer and Seller have approved! Contract executed, produce delivered, and full payment credited to farmer bank account with zero mediator cuts.
+                            </p>
+                          </div>
+                        </div>
+
+                        {/* Dual Approvals Confirmation Badges */}
+                        <div className="flex flex-wrap items-center gap-2.5 pt-2 border-t border-emerald-200/60">
+                          {renderApprovalStatusBadge(true, 'Buyer', 'sm')}
+                          {renderApprovalStatusBadge(true, 'Seller', 'sm')}
+                          <span className="text-[11px] font-bold text-emerald-900 bg-emerald-100 px-3 py-1 rounded-full border border-emerald-300 flex items-center gap-1">
+                            <CheckCircle2 className="w-3.5 h-3.5 text-emerald-700" />
+                            <span>Both Parties Approved — Transaction Marked Complete</span>
+                          </span>
+                        </div>
+
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                          <div className="p-3 rounded-xl bg-white border border-emerald-200 text-xs flex items-center gap-2.5">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                            <div>
+                              <span className="text-[10px] text-slate-500 uppercase font-bold block">Buyer Approval: Approved</span>
+                              <span className="font-semibold text-slate-800">
+                                {currentDeal.settlementApproval?.buyerReleased?.actorName || currentDeal.buyerOrg}
+                              </span>
+                              <span className="text-[10px] text-emerald-700 block font-mono">
+                                Ref: {currentDeal.settlementApproval?.buyerReleased?.utrRef || 'UTR-2026-MH-98421'} • ₹{currentDeal.totalDealAmount.toLocaleString()}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="p-3 rounded-xl bg-white border border-emerald-200 text-xs flex items-center gap-2.5">
+                            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                            <div>
+                              <span className="text-[10px] text-slate-500 uppercase font-bold block">Seller Approval: Approved</span>
+                              <span className="font-semibold text-slate-800">
+                                {currentDeal.settlementApproval?.farmerReceived?.actorName || currentDeal.farmerName}
+                              </span>
+                              <span className="text-[10px] text-emerald-700 block font-mono">
+                                {currentDeal.settlementApproval?.farmerReceived?.bankAccountRef || 'Bank of Maharashtra (A/C **0012)'} • ₹{currentDeal.totalDealAmount.toLocaleString()}
+                              </span>
+                            </div>
+                          </div>
+                        </div>
+
+                        <div className="px-3.5 py-2.5 rounded-xl bg-emerald-100 text-emerald-900 text-xs font-bold flex items-center gap-2">
+                          <CheckCircle2 className="w-4 h-4 text-emerald-700 shrink-0" />
+                          <span>Transaction Complete • ₹{currentDeal.totalDealAmount.toLocaleString()} Disbursed with Mutual Dual Approval ✓</span>
+                        </div>
+                      </div>
                     </div>
                   )}
                 </div>
@@ -734,7 +1439,23 @@ export const DealsTrackerView: React.FC = () => {
                     ₹{currentDeal.payment.amountHeld.toLocaleString()}
                   </span>
                 </div>
-                <div className="pt-2 border-t border-slate-100 space-y-1">
+                <div className="pt-2 border-t border-slate-100 space-y-1.5">
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-slate-500">Buyer Approval Status:</span>
+                    <span className={`font-bold px-2 py-0.5 rounded text-[10px] ${
+                      isBuyerApproved ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                    }`}>
+                      {isBuyerApproved ? 'Approved ✓' : 'Pending ⏳'}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between text-[11px]">
+                    <span className="text-slate-500">Seller Approval Status:</span>
+                    <span className={`font-bold px-2 py-0.5 rounded text-[10px] ${
+                      isSellerApproved ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800'
+                    }`}>
+                      {isSellerApproved ? 'Approved ✓' : 'Pending ⏳'}
+                    </span>
+                  </div>
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="text-slate-500">Farmer E-Signature:</span>
                     <span className={`font-semibold ${currentDeal.farmerSignature?.signed ? 'text-emerald-700' : 'text-slate-400'}`}>
@@ -842,6 +1563,15 @@ export const DealsTrackerView: React.FC = () => {
                       </span>
                     </div>
                   )}
+                  <a
+                    href={`https://www.google.com/maps/dir/?api=1&origin=${currentDeal.logistics.pickupLocation.lat},${currentDeal.logistics.pickupLocation.lng}&destination=${currentDeal.logistics.deliveryLocation.lat},${currentDeal.logistics.deliveryLocation.lng}&travelmode=driving`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="w-full mt-2 pt-2 border-t border-slate-100 flex items-center justify-center gap-1.5 text-xs font-bold text-emerald-700 hover:text-emerald-800 hover:underline cursor-pointer"
+                  >
+                    <Navigation className="w-3.5 h-3.5" />
+                    <span>Redirect to Google Maps Route ↗</span>
+                  </a>
                 </div>
               ) : currentDeal.logisticsBooking?.status === 'PENDING_ACCEPTANCE' ? (
                 <div className="text-xs text-amber-700 bg-amber-50 p-3 rounded-xl border border-amber-200 text-center">

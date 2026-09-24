@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React from 'react';
 import {
   Navigation,
   Truck,
@@ -8,102 +8,86 @@ import {
   Calculator,
   Compass,
   DollarSign,
-  Info
+  Info,
+  RefreshCw,
+  Sparkles,
 } from 'lucide-react';
-import { calculateTransport, fetchVehicleConfigs } from '../../services/api.js';
-import { TransportRouteCalculation, VehicleConfig, VehicleType } from '../../types.js';
+import { useFreight } from '../../context/FreightContext.js';
+import { VehicleType } from '../../types.js';
 import { GoogleMapView } from '../common/GoogleMapView.js';
 import { Badge } from '../common/Badge.js';
 
 export const FreightCalculatorView: React.FC = () => {
-  const [originName, setOriginName] = useState('Farmgate Dindori (Nashik)');
-  const [originCoords, setOriginCoords] = useState({ lat: 20.2012, lng: 73.8322 });
-
-  const [destinationName, setDestinationName] = useState('Vashi APMC Agri Terminal (Navi Mumbai)');
-  const [destinationCoords, setDestinationCoords] = useState({ lat: 19.076, lng: 72.9982 });
-
-  const [vehicleType, setVehicleType] = useState<VehicleType>('PICKUP');
-  const [vehicles, setVehicles] = useState<VehicleConfig[]>([]);
-  const [calculation, setCalculation] = useState<TransportRouteCalculation | null>(null);
-  const [loading, setLoading] = useState(false);
+  const {
+    originName,
+    setOriginName,
+    originCoords,
+    destinationName,
+    setDestinationName,
+    destinationCoords,
+    vehicleType,
+    setVehicleType,
+    calculation,
+    loading,
+    recomputeFreight,
+    applyPresetRoute,
+  } = useFreight();
 
   // Pre-configured Maharashtra transit hubs
   const transitPresets = [
     {
       label: 'Dindori Farmgate → Vashi APMC (194 km)',
-      origin: { name: 'Dindori Farmgate', coords: { lat: 20.2012, lng: 73.8322 } },
-      dest: { name: 'Vashi APMC', coords: { lat: 19.076, lng: 72.9982 } },
+      origin: { name: 'Dindori Farmgate (Nashik)', coords: { lat: 20.2012, lng: 73.8322 } },
+      dest: { name: 'Vashi APMC Agri Terminal (Navi Mumbai)', coords: { lat: 19.076, lng: 72.9982 } },
     },
     {
       label: 'Dindori Farmgate → Lasalgaon APMC (48 km)',
-      origin: { name: 'Dindori Farmgate', coords: { lat: 20.2012, lng: 73.8322 } },
-      dest: { name: 'Lasalgaon APMC', coords: { lat: 20.1477, lng: 74.2259 } },
+      origin: { name: 'Dindori Farmgate (Nashik)', coords: { lat: 20.2012, lng: 73.8322 } },
+      dest: { name: 'Lasalgaon APMC Onion Mandi (Nashik)', coords: { lat: 20.1477, lng: 74.2259 } },
     },
     {
       label: 'Dindori Farmgate → Pune Gultekdi APMC (218 km)',
-      origin: { name: 'Dindori Farmgate', coords: { lat: 20.2012, lng: 73.8322 } },
-      dest: { name: 'Pune Gultekdi APMC', coords: { lat: 18.4984, lng: 73.8647 } },
+      origin: { name: 'Dindori Farmgate (Nashik)', coords: { lat: 20.2012, lng: 73.8322 } },
+      dest: { name: 'Pune Gultekdi APMC Market Yard', coords: { lat: 18.4984, lng: 73.8647 } },
     },
     {
       label: 'Latur Soybean Cluster → Jalna Processing Hub (165 km)',
-      origin: { name: 'Latur Farmgate', coords: { lat: 18.4088, lng: 76.5604 } },
-      dest: { name: 'Jalna Agro Terminal', coords: { lat: 19.8410, lng: 75.8864 } },
+      origin: { name: 'Latur Farmgate Cluster', coords: { lat: 18.4088, lng: 76.5604 } },
+      dest: { name: 'Jalna Agro Processing Terminal', coords: { lat: 19.8410, lng: 75.8864 } },
     },
   ];
 
-  const handleCompute = async () => {
-    setLoading(true);
-    try {
-      const res = await calculateTransport(
-        { name: originName, coordinates: originCoords },
-        { name: destinationName, coordinates: destinationCoords },
-        vehicleType
-      );
-      setCalculation(res);
-    } catch (err) {
-      console.error('Transport compute error:', err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchVehicleConfigs()
-      .then(setVehicles)
-      .catch(() => {});
-    handleCompute();
-  }, [vehicleType]);
-
-  const handlePresetSelect = (preset: (typeof transitPresets)[0]) => {
-    setOriginName(preset.origin.name);
-    setOriginCoords(preset.origin.coords);
-    setDestinationName(preset.dest.name);
-    setDestinationCoords(preset.dest.coords);
-    // trigger recalculation
-    calculateTransport(
-      { name: preset.origin.name, coordinates: preset.origin.coords },
-      { name: preset.dest.name, coordinates: preset.dest.coords },
-      vehicleType
-    ).then(setCalculation);
-  };
-
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
-      {/* Header */}
+      {/* Header with Background Worker Status */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
         <div>
-          <div className="flex items-center gap-2 mb-1">
+          <div className="flex items-center gap-2 mb-1 flex-wrap">
             <h1 className="text-2xl font-bold font-serif text-slate-900 tracking-tight">
               Transit Route & Freight Rate Engine
             </h1>
             <Badge variant="emerald" size="sm">
               Google Maps Platform Routes API
             </Badge>
+            <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-blue-100 text-blue-800 border border-blue-200">
+              <span className="w-1.5 h-1.5 rounded-full bg-blue-600 animate-pulse" />
+              Runs Continuously in Background
+            </span>
           </div>
           <p className="text-xs text-slate-500">
-            Real turn-by-turn road distance via Google Routes API combined with KisanSetu configured vehicle freight matrices.
+            Real turn-by-turn road distance via Google Routes API combined with KisanSetu configured vehicle freight matrices. Works in the background to supply real-time logistics costs across all farmer dashboards.
           </p>
         </div>
+
+        <button
+          type="button"
+          onClick={() => recomputeFreight()}
+          disabled={loading}
+          className="self-start sm:self-auto px-3 py-2 rounded-xl bg-slate-900 text-white hover:bg-slate-800 text-xs font-bold transition-all shadow-xs flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+        >
+          <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
+          <span>Sync & Recalculate Freight</span>
+        </button>
       </div>
 
       {/* Origin, Destination & Vehicle Selector */}
@@ -140,8 +124,9 @@ export const FreightCalculatorView: React.FC = () => {
           {transitPresets.map((p, i) => (
             <button
               key={i}
-              onClick={() => handlePresetSelect(p)}
-              className="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 whitespace-nowrap transition-colors text-[11px] font-medium"
+              type="button"
+              onClick={() => applyPresetRoute(p)}
+              className="px-2.5 py-1 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-700 whitespace-nowrap transition-colors text-[11px] font-medium cursor-pointer"
             >
               {p.label}
             </button>

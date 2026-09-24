@@ -106,56 +106,142 @@ export const GoogleRouteModal: React.FC<GoogleRouteModalProps> = ({
           streetViewControl: false,
           fullscreenControl: true,
           zoomControl: true,
+          mapId: 'DEMO_MAP_ID',
         });
 
-        // Try Google Directions Service for driving route
-        const directionsService = new maps.DirectionsService();
-        const directionsRenderer = new maps.DirectionsRenderer({
-          map,
-          suppressMarkers: true,
-          polylineOptions: {
-            strokeColor: '#059669', // Emerald 600
-            strokeWeight: 5,
-            strokeOpacity: 0.85,
-          },
-        });
+        // Compute route using modern Routes API (replacing legacy DirectionsService)
+        let routePlotted = false;
 
-        directionsService.route(
-          {
-            origin: originLatLng,
-            destination: destLatLng,
-            travelMode: maps.TravelMode.DRIVING,
-          },
-          (result: any, status: string) => {
-            if (!isMounted) return;
-            if (status === 'OK' && result) {
-              directionsRenderer.setDirections(result);
-              const leg = result.routes[0]?.legs[0];
-              if (leg) {
-                if (leg.distance?.text) setActualDistanceText(leg.distance.text);
-                if (leg.duration?.text) setActualDurationText(leg.duration.text);
+        const plotRoute = async () => {
+          // 1. First attempt: Modern Client Routes Library
+          try {
+            if (typeof maps.importLibrary === 'function') {
+              const routesLib = await maps.importLibrary('routes');
+              if (routesLib?.Route?.computeRoutes) {
+                const response = await routesLib.Route.computeRoutes({
+                  origin: originLatLng,
+                  destination: destLatLng,
+                  travelMode: 'DRIVING',
+                  fields: ['path', 'legs', 'distanceMeters', 'duration', 'viewport'],
+                });
+
+                if (response?.routes && response.routes.length > 0) {
+                  const primaryRoute = response.routes[0];
+                  if (typeof primaryRoute.createPolylines === 'function') {
+                    const polylines = primaryRoute.createPolylines({
+                      polylineOptions: {
+                        strokeColor: '#059669',
+                        strokeWeight: 5,
+                        strokeOpacity: 0.85,
+                        map,
+                      },
+                    });
+                    if (!polylines || polylines.length === 0) {
+                      new maps.Polyline({
+                        path: primaryRoute.path,
+                        geodesic: true,
+                        strokeColor: '#059669',
+                        strokeWeight: 5,
+                        strokeOpacity: 0.85,
+                        map,
+                      });
+                    }
+                  } else if (primaryRoute.path) {
+                    new maps.Polyline({
+                      path: primaryRoute.path,
+                      geodesic: true,
+                      strokeColor: '#059669',
+                      strokeWeight: 5,
+                      strokeOpacity: 0.85,
+                      map,
+                    });
+                  }
+
+                  const leg = primaryRoute.legs?.[0];
+                  if (leg?.distance?.text) {
+                    setActualDistanceText(leg.distance.text);
+                  } else if (primaryRoute.distanceMeters) {
+                    setActualDistanceText(`${Math.round(primaryRoute.distanceMeters / 1000)} km`);
+                  }
+
+                  if (leg?.duration?.text) {
+                    setActualDurationText(leg.duration.text);
+                  }
+
+                  if (primaryRoute.viewport) {
+                    map.fitBounds(primaryRoute.viewport, 50);
+                  }
+
+                  setDirectionsStatus('Grounded in Google Routes API');
+                  routePlotted = true;
+                }
               }
-              setDirectionsStatus('Grounded in Google Road Network');
-            } else {
-              // Fallback: Polyline line between points
-              const path = [originLatLng, destLatLng];
-              new maps.Polyline({
-                path,
-                geodesic: true,
-                strokeColor: '#059669',
-                strokeOpacity: 0.8,
-                strokeWeight: 4,
-                map,
+            }
+          } catch (clientRouteErr) {
+            console.info('Client-side Routes API notice:', clientRouteErr);
+          }
+
+          // 2. Second attempt: Server Routes API proxy
+          if (!routePlotted) {
+            try {
+              const res = await fetch('/api/maps/compute-route', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                  origin: { lat: origin.lat, lng: origin.lng },
+                  destination: { lat: destination.lat, lng: destination.lng },
+                }),
               });
 
-              const bounds = new maps.LatLngBounds();
-              bounds.extend(originLatLng);
-              bounds.extend(destLatLng);
-              map.fitBounds(bounds, 50);
-              setDirectionsStatus('Direct Transit Corridor');
+              if (res.ok) {
+                const data = await res.json();
+                if (data.path && data.path.length > 0) {
+                  const polylineCoords = data.path.map((pt: any) => new maps.LatLng(pt.lat, pt.lng));
+                  new maps.Polyline({
+                    path: polylineCoords,
+                    geodesic: true,
+                    strokeColor: '#059669',
+                    strokeWeight: 5,
+                    strokeOpacity: 0.85,
+                    map,
+                  });
+
+                  if (data.distanceText) setActualDistanceText(data.distanceText);
+                  if (data.durationText) setActualDurationText(data.durationText);
+                  setDirectionsStatus(data.grounded ? 'Grounded in Google Routes API' : 'Agri-Transit Highway Corridor');
+
+                  const b = new maps.LatLngBounds();
+                  polylineCoords.forEach((p: any) => b.extend(p));
+                  map.fitBounds(b, 50);
+                  routePlotted = true;
+                }
+              }
+            } catch (serverErr) {
+              console.warn('Server route calculation notice:', serverErr);
             }
           }
-        );
+
+          // 3. Fallback: Direct Geodesic Polyline
+          if (!routePlotted) {
+            const path = [originLatLng, destLatLng];
+            new maps.Polyline({
+              path,
+              geodesic: true,
+              strokeColor: '#059669',
+              strokeOpacity: 0.85,
+              strokeWeight: 4,
+              map,
+            });
+
+            const bounds = new maps.LatLngBounds();
+            bounds.extend(originLatLng);
+            bounds.extend(destLatLng);
+            map.fitBounds(bounds, 50);
+            setDirectionsStatus('Direct Transit Corridor');
+          }
+        };
+
+        plotRoute();
 
         // Marker 1: Farmer Farmgate (Origin)
         const originMarker = new maps.Marker({
@@ -259,13 +345,26 @@ export const GoogleRouteModal: React.FC<GoogleRouteModalProps> = ({
               </p>
             </div>
           </div>
-          <button
-            onClick={onClose}
-            className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 hover:text-white transition-colors cursor-pointer"
-            aria-label="Close"
-          >
-            <X className="w-4 h-4" />
-          </button>
+          <div className="flex items-center gap-2">
+            <a
+              href={googleMapsUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3 py-1.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 cursor-pointer"
+              title="Open turn-by-turn driving route in Google Maps"
+            >
+              <ExternalLink className="w-3.5 h-3.5" />
+              <span className="hidden sm:inline">Redirect to Google Maps</span>
+              <span className="sm:hidden">Maps ↗</span>
+            </a>
+            <button
+              onClick={onClose}
+              className="w-8 h-8 rounded-full bg-slate-800 hover:bg-slate-700 flex items-center justify-center text-slate-300 hover:text-white transition-colors cursor-pointer"
+              aria-label="Close"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          </div>
         </div>
 
         {/* Route Metrics Summary Strip */}
@@ -323,6 +422,18 @@ export const GoogleRouteModal: React.FC<GoogleRouteModalProps> = ({
               </span>
             </div>
           )}
+
+          {/* Floating Direct Google Maps Navigation Redirect Badge */}
+          <a
+            href={googleMapsUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="absolute top-3 right-3 z-10 px-3 py-2 bg-white/95 hover:bg-white text-slate-800 hover:text-emerald-700 text-xs font-bold rounded-xl shadow-lg border border-slate-200 backdrop-blur-xs flex items-center gap-1.5 transition-all hover:scale-105 cursor-pointer"
+            title="Open turn-by-turn driving route in Google Maps App"
+          >
+            <Navigation className="w-4 h-4 text-emerald-600 animate-pulse" />
+            <span>Open in Google Maps App ↗</span>
+          </a>
 
           {/* Map Overlay Route Pinpoint Legend */}
           <div className="absolute bottom-3 left-3 z-10 bg-white/95 backdrop-blur-xs rounded-xl p-2.5 shadow-md border border-slate-200 text-xs space-y-1.5 max-w-xs">

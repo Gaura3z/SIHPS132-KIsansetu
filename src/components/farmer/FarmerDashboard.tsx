@@ -32,6 +32,7 @@ import { ProduceLot, TransactionDeal, DealOffer, NetRealisationOption } from '..
 import { StatCard } from '../common/StatCard.js';
 import { Badge } from '../common/Badge.js';
 import { ProvenanceBadge } from '../common/ProvenanceBadge.js';
+import { LocalizedWeatherForecast } from './LocalizedWeatherForecast.js';
 
 export const FarmerDashboard: React.FC = () => {
   const { user, setActiveTab, setAssistantModalOpen, weather } = useAuth();
@@ -262,6 +263,9 @@ export const FarmerDashboard: React.FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Localized Weather Forecast & Agromet Harvest/Transport Planner */}
+      <LocalizedWeatherForecast />
 
       {/* Metric Cards Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">

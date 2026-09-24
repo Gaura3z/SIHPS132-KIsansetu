@@ -35,7 +35,7 @@ export const BuyerWeighbridgeModal: React.FC<BuyerWeighbridgeModalProps> = ({
   const [grossWeightKg, setGrossWeightKg] = useState<number>(estimatedGrossKg);
   const [tareWeightKg, setTareWeightKg] = useState<number>(estimatedTareKg);
   const [verifiedBy, setVerifiedBy] = useState<string>('Pravin Shinde (Receiving Yard Superintendent)');
-  const [arrivalMoisturePct, setArrivalMoisturePct] = useState<number>(10.9);
+  const [qualityGrade, setQualityGrade] = useState<string>('Grade A (Standard)');
   const [conditionNotes, setConditionNotes] = useState<string>('All 100 gunny bags intact. Zero transit leakage. Grade A standard maintained.');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
@@ -56,7 +56,7 @@ export const BuyerWeighbridgeModal: React.FC<BuyerWeighbridgeModalProps> = ({
         verifiedAt: new Date().toISOString(),
         verifiedBy,
         approved: true,
-        arrivalMoisturePct,
+        qualityGrade,
         conditionNotes,
       };
       await onConfirmDelivery(weighbridgeReceipt);
@@ -208,15 +208,17 @@ export const BuyerWeighbridgeModal: React.FC<BuyerWeighbridgeModalProps> = ({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">
-                Arrival Moisture Re-Check %
+                Arrival Quality Grade
               </label>
-              <input
-                type="number"
-                step="0.1"
-                value={arrivalMoisturePct}
-                onChange={(e) => setArrivalMoisturePct(Number(e.target.value))}
+              <select
+                value={qualityGrade}
+                onChange={(e) => setQualityGrade(e.target.value)}
                 className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-bold text-slate-900"
-              />
+              >
+                <option value="Grade A (Premium Standard)">Grade A (Premium Standard)</option>
+                <option value="Grade B (Good Fair Average)">Grade B (Good Fair Average)</option>
+                <option value="Grade C (Commercial Grade)">Grade C (Commercial Grade)</option>
+              </select>
             </div>
 
             <div>

@@ -14,6 +14,7 @@ import {
   Layers,
   ShoppingBag,
   Truck,
+  Car,
   Activity,
   ShieldCheck,
   Sparkles,
@@ -62,9 +63,27 @@ export const Sidebar: React.FC = () => {
       icon: FileCheck2,
       badge: { en: 'Escrow', mr: 'एस्क्रो' },
     },
+    {
+      id: 'ride-booking',
+      label: { en: '5. Agri-Cab (Ola/Uber Ride)', mr: '५. ॲग्री-कॅब बुकिंग (ओला/उबर)' },
+      icon: Car,
+      badge: { en: 'Ola/Uber', mr: 'ओला/उबर' },
+    },
   ];
 
   const farmerToolsNav: NavItem[] = [
+    {
+      id: 'market-comparison',
+      label: { en: 'Mandi Arbitrage (Phase 5)', mr: 'बाजारभाव तुलना (फेज ५)' },
+      icon: Scale,
+      badge: { en: 'Net Rank', mr: 'नफा क्रम' },
+    },
+    {
+      id: 'data-audit',
+      label: { en: 'Data Reality & Ledger', mr: 'डेटा वास्तव व लेजर' },
+      icon: ShieldCheck,
+      badge: { en: 'Postgres', mr: 'डीबी' },
+    },
     {
       id: 'deal-history',
       label: { en: 'Deal History & Audit Log', mr: 'सौद्यांचा इतिहास व नोंदी' },
@@ -187,6 +206,12 @@ export const Sidebar: React.FC = () => {
       id: 'dashboard',
       label: { en: 'Logistics Desk', mr: 'वाहतूक व्यवस्थापन' },
       icon: LayoutDashboard,
+    },
+    {
+      id: 'ride-booking',
+      label: { en: 'Driver Ride Console (Ola/Uber)', mr: 'चालक ॲप (ओला/उबर पद्धत)' },
+      icon: Car,
+      badge: { en: 'Ola/Uber', mr: 'थेट' },
     },
     {
       id: 'transport',

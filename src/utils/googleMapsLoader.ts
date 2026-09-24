@@ -91,7 +91,7 @@ export function loadGoogleMapsApi(): Promise<any> {
 
       const script = document.createElement('script');
       script.id = 'google-maps-js-sdk';
-      script.src = `https://maps.googleapis.com/maps/api/js?key=${apiKey}&libraries=places,geometry`;
+      script.src = `https://maps.googleapis.com/maps/api/js?key=${apiKey}&libraries=places,geometry,routes,marker`;
       script.async = true;
       script.defer = true;
 
@@ -143,75 +143,68 @@ export async function reverseGeocodeCoordinates(
   formattedAddress: string;
 }> {
   try {
-    const maps = await loadGoogleMapsApi();
-    const geocoder = new maps.Geocoder();
+    const res = await fetch(`/api/maps/geocode?lat=${lat}&lng=${lng}`);
+    if (res.ok) {
+      const data = await res.json();
+      if (data.status === 'OK' && data.results && data.results.length > 0) {
+        let detectedDistrict = 'Nashik';
+        let detectedTaluka = '';
+        let detectedVillage = '';
+        const formattedAddress = data.results[0]?.formatted_address || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
 
-    const response = await new Promise<any>((resolve, reject) => {
-      geocoder.geocode({ location: { lat, lng } }, (results: any, status: string) => {
-        if (status === 'OK' && results && results.length > 0) {
-          resolve(results);
-        } else {
-          reject(new Error(`Geocoder failed with status: ${status}`));
+        for (const result of data.results) {
+          for (const comp of result.address_components || []) {
+            const types: string[] = comp.types || [];
+            if (types.includes('administrative_area_level_2')) {
+              detectedDistrict = comp.long_name.replace(' District', '').trim();
+            } else if (types.includes('administrative_area_level_3') || types.includes('sublocality_level_1')) {
+              if (!detectedTaluka) detectedTaluka = comp.long_name;
+            } else if (types.includes('locality') || types.includes('sublocality')) {
+              if (!detectedVillage) detectedVillage = comp.long_name;
+            }
+          }
+          if (detectedDistrict && detectedDistrict !== 'Nashik') break;
         }
-      });
-    });
 
-    let detectedDistrict = 'Nashik';
-    let detectedTaluka = '';
-    let detectedVillage = '';
-    const formattedAddress = response[0]?.formatted_address || `${lat.toFixed(4)}, ${lng.toFixed(4)}`;
-
-    // Parse address components
-    for (const result of response) {
-      for (const comp of result.address_components || []) {
-        const types: string[] = comp.types || [];
-        if (types.includes('administrative_area_level_2')) {
-          detectedDistrict = comp.long_name.replace(' District', '').trim();
-        } else if (types.includes('administrative_area_level_3') || types.includes('sublocality_level_1')) {
-          if (!detectedTaluka) detectedTaluka = comp.long_name;
-        } else if (types.includes('locality') || types.includes('sublocality')) {
-          if (!detectedVillage) detectedVillage = comp.long_name;
-        }
+        return {
+          district: detectedDistrict,
+          taluka: detectedTaluka || detectedVillage || 'Taluka Center',
+          village: detectedVillage || detectedTaluka || formattedAddress.split(',')[0],
+          formattedAddress,
+        };
       }
-      if (detectedDistrict && detectedDistrict !== 'Nashik') break;
     }
-
-    return {
-      district: detectedDistrict,
-      taluka: detectedTaluka || detectedVillage || 'Taluka Center',
-      village: detectedVillage || detectedTaluka || formattedAddress.split(',')[0],
-      formattedAddress,
-    };
   } catch (err) {
-    console.warn('Reverse geocode fallback for coords:', lat, lng, err);
-    // Fallback heuristic based on Maharashtra latitude/longitude centroids
-    let fallbackDistrict = 'Nashik';
-    let fallbackVillage = 'Farmgate Location';
-
-    if (lat < 18.7 && lng > 76.0) {
-      fallbackDistrict = 'Latur';
-      fallbackVillage = 'Murud';
-    } else if (lat < 18.8 && lng < 74.5) {
-      fallbackDistrict = 'Pune';
-      fallbackVillage = 'Bhavani Peth';
-    } else if (lat > 19.5 && lng > 74.0 && lng < 75.0) {
-      fallbackDistrict = 'Nashik';
-      fallbackVillage = 'Dindori';
-    } else if (lat < 18.0 && lng > 75.0) {
-      fallbackDistrict = 'Solapur';
-      fallbackVillage = 'Barshi';
-    } else if (lat > 20.5 && lng > 77.0) {
-      fallbackDistrict = 'Amravati';
-      fallbackVillage = 'Achalpur';
-    }
-
-    return {
-      district: fallbackDistrict,
-      taluka: fallbackVillage,
-      village: fallbackVillage,
-      formattedAddress: `${fallbackVillage}, ${fallbackDistrict}, Maharashtra (${lat.toFixed(4)}° N, ${lng.toFixed(4)}° E)`,
-    };
+    console.warn('Geocoding REST proxy warning, using local heuristic:', err);
   }
+
+  // Fallback heuristic based on Maharashtra latitude/longitude centroids
+  let fallbackDistrict = 'Nashik';
+  let fallbackVillage = 'Farmgate Location';
+
+  if (lat < 18.7 && lng > 76.0) {
+    fallbackDistrict = 'Latur';
+    fallbackVillage = 'Murud';
+  } else if (lat < 18.8 && lng < 74.5) {
+    fallbackDistrict = 'Pune';
+    fallbackVillage = 'Bhavani Peth';
+  } else if (lat > 19.5 && lng > 74.0 && lng < 75.0) {
+    fallbackDistrict = 'Nashik';
+    fallbackVillage = 'Dindori';
+  } else if (lat < 18.0 && lng > 75.0) {
+    fallbackDistrict = 'Solapur';
+    fallbackVillage = 'Barshi';
+  } else if (lat > 20.5 && lng > 77.0) {
+    fallbackDistrict = 'Amravati';
+    fallbackVillage = 'Achalpur';
+  }
+
+  return {
+    district: fallbackDistrict,
+    taluka: fallbackVillage,
+    village: fallbackVillage,
+    formattedAddress: `${fallbackVillage}, ${fallbackDistrict}, Maharashtra (${lat.toFixed(4)}° N, ${lng.toFixed(4)}° E)`,
+  };
 }
 
 export const APMC_COORDINATES_MAP: Record<string, { lat: number; lng: number; district: string }> = {

@@ -58,6 +58,17 @@ export async function createProduceLot(lotData: Partial<ProduceLot>): Promise<Pr
   return res.json();
 }
 
+export async function deleteProduceLot(lotId: string): Promise<boolean> {
+  const res = await fetch(`/api/lots/${lotId}`, {
+    method: 'DELETE',
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to delete produce lot');
+  }
+  return true;
+}
+
 export async function fetchBuyerDemands(crop?: string): Promise<BuyerDemand[]> {
   const params = new URLSearchParams();
   if (crop) params.append('crop', crop);
@@ -141,6 +152,7 @@ export async function transitionDeal(
     buyerSignature?: any;
     logisticsBooking?: any;
     weighbridgeReceipt?: any;
+    settlementApproval?: any;
   }
 ): Promise<TransactionDeal> {
   const res = await fetch(`/api/deals/${dealId}/transition`, {
@@ -156,6 +168,7 @@ export async function transitionDeal(
       buyerSignature: extra?.buyerSignature,
       logisticsBooking: extra?.logisticsBooking,
       weighbridgeReceipt: extra?.weighbridgeReceipt,
+      settlementApproval: extra?.settlementApproval,
     }),
   });
   if (!res.ok) throw new Error('Failed to transition deal');
@@ -382,5 +395,84 @@ export async function parseFarmerQuery(text: string, context?: any): Promise<Far
 export async function fetchDiagnostics(): Promise<DiagnosticsHealth> {
   const res = await fetch('/api/diagnostics');
   if (!res.ok) throw new Error('Failed to fetch diagnostics');
+  return res.json();
+}
+
+export async function fetchMarketComparison(
+  commodity: string = 'Onion',
+  originLat?: number,
+  originLng?: number
+): Promise<{
+  commodity: string;
+  farmerOrigin: { lat: number; lng: number };
+  totalMarkets: number;
+  markets: Array<{
+    market: string;
+    district: string;
+    state: string;
+    commodity: string;
+    variety: string;
+    grossPricePerQtl: number;
+    minPrice: number;
+    maxPrice: number;
+    arrivalsQuintals: number;
+    distanceKm: number | null;
+    distanceStatus: string;
+    transportCostPerQtl: number | null;
+    transportBreakdown?: any;
+    otherCostPerQtl: number;
+    otherCostBreakdown: {
+      cessPerQtl: number;
+      handlingPerQtl: number;
+      details: string;
+    };
+    netRealizationPerQtl: number | null;
+    trend: {
+      direction: string;
+      percentageChange7Days: number;
+    };
+    dataTimestamp: string;
+    dataSource: string;
+    isRealLiveApiData: boolean;
+  }>;
+}> {
+  const params = new URLSearchParams();
+  params.append('commodity', commodity);
+  if (originLat !== undefined) params.append('originLat', String(originLat));
+  if (originLng !== undefined) params.append('originLng', String(originLng));
+  const res = await fetch(`/api/market/comparison?${params.toString()}`);
+  if (!res.ok) throw new Error('Failed to fetch market comparison');
+  return res.json();
+}
+
+export async function fetchAuditTransactions(
+  lotId?: string,
+  dealId?: string
+): Promise<{
+  totalRecords: number;
+  auditLedgerSource: string;
+  protection: string;
+  records: Array<{
+    id: string;
+    transactionRef: string;
+    lotId?: string;
+    dealId?: string;
+    actionType: string;
+    previousQuantity: number;
+    allocatedQuantity: number;
+    remainingQuantity: number;
+    unit: string;
+    amount?: number;
+    status: string;
+    actor: string;
+    notes?: string;
+    createdAt: string;
+  }>;
+}> {
+  const params = new URLSearchParams();
+  if (lotId) params.append('lotId', lotId);
+  if (dealId) params.append('dealId', dealId);
+  const res = await fetch(`/api/audit/transactions?${params.toString()}`);
+  if (!res.ok) throw new Error('Failed to fetch audit transactions');
   return res.json();
 }

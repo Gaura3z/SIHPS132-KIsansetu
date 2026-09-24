@@ -55,7 +55,7 @@ const CATEGORY_FILTERS: CategoryFilter[] = [
   { id: 'STRONG_DEMAND', label: 'Strong Buyer Demand', description: 'High-volume absorption with immediate intake' },
   { id: 'CLOSEST', label: 'Closest Options (<35 km)', description: 'Nearby collection points minimizing transit risk' },
   { id: 'IMMEDIATE', label: 'Immediate Sale', description: 'Same-day or next-day liquidation' },
-  { id: 'STORAGE_WAIT', label: 'Storage & Wait (30D)', description: 'Scientific warehousing capturing seasonal price rise' },
+  { id: 'STORAGE_WAIT', label: 'Store & Wait (Optimal Window)', description: 'Scientific warehousing capturing seasonal price recovery' },
 ];
 
 export const NetRealisationMatrix: React.FC = () => {
@@ -198,29 +198,29 @@ export const NetRealisationMatrix: React.FC = () => {
   return (
     <div className="space-y-6 animate-in fade-in duration-300 pb-12">
       {/* Header & Produce Lot Selector */}
-      <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-200">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200">
         <div>
-          <div className="flex items-center gap-2 mb-1">
-            <h1 className="text-2xl font-bold font-serif text-slate-900 tracking-tight">
-              Your True Take-Home Bank Payout
+          <div className="flex items-center gap-2 mb-0.5">
+            <h1 className="text-xl sm:text-2xl font-bold font-serif text-slate-900 tracking-tight">
+              True Take-Home Bank Payout
             </h1>
             <Badge variant="emerald" size="sm">
-              Highest In-Pocket Returns
+              In-Pocket Realisation
             </Badge>
           </div>
           <p className="text-xs text-slate-500">
-            Compare all selling channels: Direct Corporate Buyers, APMC Mandis, FPOs & Scientific Storage.
+            Ranked by actual money credited to your bank account after subtracting transport freight, cess & handling.
           </p>
         </div>
 
-        {/* Lot Selector */}
+        {/* Compact Lot Switcher */}
         {lots.length > 0 && (
-          <div className="flex items-center gap-2 bg-white p-2 rounded-xl border border-slate-200 shadow-xs">
-            <span className="text-xs font-semibold text-slate-500 pl-1">Analyzing Lot:</span>
+          <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-2xs">
+            <span className="text-xs font-semibold text-slate-500">Switch Lot:</span>
             <select
               value={selectedLotId}
               onChange={(e) => handleLotChange(e.target.value)}
-              className="bg-slate-50 border border-slate-300 rounded-lg px-3 py-1.5 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-emerald-600/30"
+              className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-emerald-600/30 cursor-pointer"
             >
               {lots.map((l) => (
                 <option key={l.id} value={l.id}>
@@ -232,35 +232,32 @@ export const NetRealisationMatrix: React.FC = () => {
         )}
       </div>
 
-      {/* True Bank Payout Guarantee Callout */}
-      <div className="bg-slate-900 text-white rounded-2xl p-6 shadow-sm flex flex-col lg:flex-row lg:items-center justify-between gap-5">
-        <div className="space-y-1.5">
-          <div className="flex items-center gap-2">
-            <Scale className="w-5 h-5 text-emerald-400" />
-            <span className="text-xs uppercase font-bold tracking-wider text-emerald-400">
-              True Bank Payout Guarantee
-            </span>
+      {/* Minimal Active Lot Strip (Clean, Mobile-Friendly, Zero Heavy Text) */}
+      <div className="bg-slate-900 text-white rounded-xl p-3.5 sm:p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="w-9 h-9 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center shrink-0">
+            <Scale className="w-5 h-5" />
           </div>
-          <h2 className="text-lg font-bold font-serif text-white">
-            "Gross mandi rates hide high cuts. What enters your bank account is what counts."
-          </h2>
-          <p className="text-xs text-slate-300 max-w-3xl leading-relaxed">
-            We calculate your real in-pocket earnings by subtracting transport freight, APMC cess, unloading (hamali), and weighing costs beforehand. Every buyer and mandi is ranked by actual money credited to you.
-          </p>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
+                Active Lot
+              </span>
+              <span className="text-xs text-slate-400">•</span>
+              <span className="text-xs font-bold text-white">
+                {selectedLot?.quantityQuintals || 50} Quintals {selectedLot?.crop} ({selectedLot?.variety})
+              </span>
+            </div>
+            <p className="text-[11px] text-slate-300 truncate mt-0.5">
+              {selectedLot?.village}, {selectedLot?.district} • Grade {selectedLot?.grade} • Backend calculates real in-pocket earnings
+            </p>
+          </div>
         </div>
 
-        <div className="shrink-0 bg-slate-800/90 border border-slate-700 p-4 rounded-xl text-center min-w-[200px]">
-          <span className="text-[10px] uppercase font-bold tracking-wider text-slate-400 block">
-            Lot Under Analysis
-          </span>
-          <div className="text-xl font-bold text-emerald-400 mt-0.5">
-            {selectedLot?.quantityQuintals || 50} Quintals
-          </div>
-          <div className="text-xs text-slate-200 font-medium mt-0.5">
-            {selectedLot?.crop} ({selectedLot?.variety})
-          </div>
-          <span className="text-[11px] text-slate-400 block mt-1">
-            {selectedLot?.village}, {selectedLot?.district} • {selectedLot?.grade}
+        <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
+          <span className="px-2.5 py-1 rounded-md bg-emerald-950/80 border border-emerald-500/30 text-emerald-300 text-[11px] font-semibold flex items-center gap-1.5">
+            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+            <span>Zero Hidden Deductions</span>
           </span>
         </div>
       </div>

@@ -1,9 +1,11 @@
 import React from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext.js';
 import { LanguageProvider } from './context/LanguageContext.js';
+import { FreightProvider } from './context/FreightContext.js';
 import { TopBar } from './components/layout/TopBar.js';
 import { Sidebar } from './components/layout/Sidebar.js';
 import { MobileNav } from './components/layout/MobileNav.js';
+import { BackgroundFreightDock } from './components/transport/BackgroundFreightDock.js';
 import { FarmerDashboard } from './components/farmer/FarmerDashboard.js';
 import { FarmerAssistantModal } from './components/farmer/FarmerAssistantModal.js';
 import { MarketIntelligence } from './components/market/MarketIntelligence.js';
@@ -22,6 +24,9 @@ import { AdminDashboard } from './components/admin/AdminDashboard.js';
 import { LogisticsDashboard } from './components/logistics/LogisticsDashboard.js';
 import { DisputeGrievanceView } from './components/grievance/DisputeGrievanceView.js';
 import { DealHistoryView } from './components/deals/DealHistoryView.js';
+import { AgriRideBookingSimulator } from './components/transport/AgriRideBookingSimulator.js';
+import { MarketComparisonView } from './components/market/MarketComparisonView.js';
+import { DataAuditView } from './components/admin/DataAuditView.js';
 import { AuthModal } from './components/auth/AuthModal.js';
 
 const MainLayout: React.FC = () => {
@@ -58,6 +63,18 @@ const MainLayout: React.FC = () => {
     // Universal routes accessible to all stakeholders
     if (activeTab === 'deal-history' || activeTab === 'history') {
       return <DealHistoryView />;
+    }
+
+    if (activeTab === 'ride-booking' || activeTab === 'agri-cab') {
+      return <AgriRideBookingSimulator />;
+    }
+
+    if (activeTab === 'market-comparison' || activeTab === 'comparison') {
+      return <MarketComparisonView />;
+    }
+
+    if (activeTab === 'data-audit' || activeTab === 'audit' || activeTab === 'audit-ledger') {
+      return <DataAuditView />;
     }
 
     // Role-specific primary portals
@@ -132,7 +149,7 @@ const MainLayout: React.FC = () => {
 
         {/* Dynamic Main Workspace Container */}
         <main className="flex-1 min-w-0 pb-20 md:pb-6">
-          <FarmerJourneyStepper />
+          {role === 'FARMER' && <FarmerJourneyStepper />}
           {renderContent()}
         </main>
       </div>
@@ -149,6 +166,9 @@ const MainLayout: React.FC = () => {
 
       {/* Multi-Stakeholder Registration & Login Modal */}
       <AuthModal />
+
+      {/* Floating Background Freight Engine Indicator & Quick Switcher */}
+      <BackgroundFreightDock />
     </div>
   );
 };
@@ -157,7 +177,9 @@ export default function App() {
   return (
     <LanguageProvider>
       <AuthProvider>
-        <MainLayout />
+        <FreightProvider>
+          <MainLayout />
+        </FreightProvider>
       </AuthProvider>
     </LanguageProvider>
   );

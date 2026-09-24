@@ -52,8 +52,24 @@ export const ScientificStorageView: React.FC = () => {
   const [isSyncing, setIsSyncing] = useState(false);
   const [storageRequests, setStorageRequests] = useState<StorageBookingRequest[]>([]);
 
+  const [selectedCrop, setSelectedCrop] = useState<string>('Onion');
   const [selectedHoldingDays, setSelectedHoldingDays] = useState(45);
   const [holdingQuantity, setHoldingQuantity] = useState(65);
+
+  // Automatically update suggested holding duration when crop changes
+  const handleCropChange = (crop: string) => {
+    setSelectedCrop(crop);
+    if (crop === 'Onion') setSelectedHoldingDays(45);
+    else if (crop === 'Soybean' || crop === 'Cotton') setSelectedHoldingDays(60);
+    else if (crop === 'Wheat' || crop === 'Gram/Chana' || crop === 'Tur/Arhar') setSelectedHoldingDays(90);
+    else setSelectedHoldingDays(45);
+  };
+
+  // Get AI recommended optimal days for current crop
+  const optimalDaysForCrop =
+    selectedCrop === 'Onion' ? 45 :
+    selectedCrop === 'Soybean' || selectedCrop === 'Cotton' ? 60 :
+    ['Wheat', 'Gram/Chana', 'Tur/Arhar'].includes(selectedCrop) ? 90 : 45;
 
   // Filter by district
   const [districtFilter, setDistrictFilter] = useState<string>('All');
@@ -132,10 +148,27 @@ export const ScientificStorageView: React.FC = () => {
 
   // Storage Economics calculation:
   // Rent: ₹22-26/quintal per month (approx ₹0.73-0.86/day)
-  // Historical seasonal price recovery between Sep and Nov is typically +₹300 to +₹450/quintal!
   const averageRate = 22;
   const storageCostTotal = Math.round((averageRate / 30) * selectedHoldingDays * holdingQuantity);
-  const expectedSurgePerQtl = selectedHoldingDays >= 60 ? 420 : selectedHoldingDays >= 40 ? 320 : 180;
+
+  // Crop-specific seasonal surge expectation
+  const baseSurgeMap: Record<string, number> = {
+    Onion: 340,
+    Soybean: 520,
+    Cotton: 720,
+    Wheat: 380,
+    'Gram/Chana': 480,
+    'Tur/Arhar': 620,
+  };
+  const baseSurge = baseSurgeMap[selectedCrop] || 350;
+  const durationFactor =
+    selectedHoldingDays <= 15 ? 0.45 :
+    selectedHoldingDays <= 30 ? 0.75 :
+    selectedHoldingDays <= 45 ? 1.0 :
+    selectedHoldingDays <= 60 ? 1.25 :
+    selectedHoldingDays <= 90 ? 1.45 : 1.55;
+
+  const expectedSurgePerQtl = Math.round(baseSurge * durationFactor);
   const grossGainTotal = expectedSurgePerQtl * holdingQuantity;
   const netStorageSurplus = grossGainTotal - storageCostTotal;
 
@@ -351,25 +384,54 @@ export const ScientificStorageView: React.FC = () => {
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-4 gap-4 pt-5 text-xs">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-5 text-xs">
           <div>
-            <label className="text-slate-400 block mb-1">{t.holdingDurationLabel}</label>
+            <label className="text-slate-400 block mb-1">
+              {language === 'mr' ? 'शेतमाल (पीक)' : 'Commodity (Crop)'}
+            </label>
+            <select
+              value={selectedCrop}
+              onChange={(e) => handleCropChange(e.target.value)}
+              className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white font-semibold focus:outline-hidden focus:border-emerald-500 cursor-pointer"
+            >
+              <option value="Onion">🧅 {language === 'mr' ? 'कांदा (Onion)' : 'Onion'}</option>
+              <option value="Soybean">🌱 {language === 'mr' ? 'सोयाबीन (Soybean)' : 'Soybean'}</option>
+              <option value="Cotton">☁️ {language === 'mr' ? 'कापूस (Cotton)' : 'Cotton'}</option>
+              <option value="Wheat">🌾 {language === 'mr' ? 'गहू (Wheat)' : 'Wheat'}</option>
+              <option value="Gram/Chana">🥣 {language === 'mr' ? 'हरभरा / चणा (Gram)' : 'Gram/Chana'}</option>
+              <option value="Tur/Arhar">🍲 {language === 'mr' ? 'तूर (Tur/Arhar)' : 'Tur/Arhar'}</option>
+            </select>
+          </div>
+
+          <div>
+            <div className="flex items-center justify-between mb-1">
+              <label className="text-slate-400">{t.holdingDurationLabel}</label>
+              <span className="text-[10px] text-emerald-400 font-bold">
+                {language === 'mr' ? `शिफारस: ${optimalDaysForCrop} दिवस` : `Rec: ${optimalDaysForCrop}D`}
+              </span>
+            </div>
             <select
               value={selectedHoldingDays}
               onChange={(e) => setSelectedHoldingDays(Number(e.target.value))}
-              className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white font-semibold focus:outline-none focus:border-emerald-500"
+              className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white font-semibold focus:outline-hidden focus:border-emerald-500 cursor-pointer"
             >
+              <option value={15}>
+                {language === 'mr' ? '१५ दिवस (अल्पकालीन)' : '15 Days (Short hold)'}
+              </option>
               <option value={30}>
                 {language === 'mr' ? '३० दिवस (१ महिना)' : '30 Days (1 Month)'}
               </option>
               <option value={45}>
-                {language === 'mr' ? '४५ दिवस (योग्य वेळ)' : '45 Days (Optimal Window)'}
+                {language === 'mr' ? '४५ दिवस ' + (optimalDaysForCrop === 45 ? '★ AI शिफारस' : '') : '45 Days ' + (optimalDaysForCrop === 45 ? '★ AI Recommended' : '')}
               </option>
               <option value={60}>
-                {language === 'mr' ? '६० दिवस (२ महिने)' : '60 Days (2 Months)'}
+                {language === 'mr' ? '६० दिवस ' + (optimalDaysForCrop === 60 ? '★ AI शिफारस' : '') : '60 Days ' + (optimalDaysForCrop === 60 ? '★ AI Recommended' : '')}
               </option>
               <option value={90}>
-                {language === 'mr' ? '९० दिवस (हंगामाअखेर)' : '90 Days (Late Season)'}
+                {language === 'mr' ? '९० दिवस ' + (optimalDaysForCrop === 90 ? '★ AI शिफारस' : '') : '90 Days ' + (optimalDaysForCrop === 90 ? '★ AI Recommended' : '')}
+              </option>
+              <option value={120}>
+                {language === 'mr' ? '१२० दिवस (दीर्घकालीन)' : '120 Days (Late Season)'}
               </option>
             </select>
           </div>
@@ -378,9 +440,10 @@ export const ScientificStorageView: React.FC = () => {
             <label className="text-slate-400 block mb-1">{t.holdingQtyLabel}</label>
             <input
               type="number"
+              min={1}
               value={holdingQuantity}
-              onChange={(e) => setHoldingQuantity(Number(e.target.value))}
-              className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white font-semibold focus:outline-none focus:border-emerald-500"
+              onChange={(e) => setHoldingQuantity(Math.max(1, Number(e.target.value)))}
+              className="w-full bg-slate-800 border border-slate-700 rounded-xl px-3 py-2 text-white font-semibold focus:outline-hidden focus:border-emerald-500"
             />
           </div>
 
@@ -392,7 +455,7 @@ export const ScientificStorageView: React.FC = () => {
               -₹{formatNumber(storageCostTotal)}
             </span>
             <span className="text-[10px] text-slate-400">
-              {t.storageTariffNote}
+              ₹0.73/Qtl/day subsidized
             </span>
           </div>
 
@@ -404,7 +467,7 @@ export const ScientificStorageView: React.FC = () => {
               +₹{formatNumber(netStorageSurplus)}
             </span>
             <span className="text-[10px] text-emerald-300">
-              {t.netPocketNote}
+              +{formatNumber(expectedSurgePerQtl)}/Qtl expected price uptick
             </span>
           </div>
         </div>

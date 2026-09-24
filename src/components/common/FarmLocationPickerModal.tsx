@@ -146,8 +146,8 @@ export const FarmLocationPickerModal: React.FC<FarmLocationPickerModalProps> = (
           updateLocationFromCoords(lat, lng);
         });
 
-        // Setup Places Autocomplete if input is available
-        if (searchInputRef.current && maps.places) {
+        // Setup Places Autocomplete if available
+        if (searchInputRef.current && typeof maps.places?.Autocomplete === 'function') {
           try {
             const autocomplete = new maps.places.Autocomplete(searchInputRef.current, {
               componentRestrictions: { country: 'in' },
@@ -156,7 +156,7 @@ export const FarmLocationPickerModal: React.FC<FarmLocationPickerModalProps> = (
 
             autocomplete.addListener('place_changed', () => {
               const place = autocomplete.getPlace();
-              if (place.geometry && place.geometry.location) {
+              if (place?.geometry?.location) {
                 const lat = place.geometry.location.lat();
                 const lng = place.geometry.location.lng();
                 map.setCenter({ lat, lng });
@@ -167,7 +167,7 @@ export const FarmLocationPickerModal: React.FC<FarmLocationPickerModalProps> = (
               }
             });
           } catch (autoErr) {
-            console.warn('Places Autocomplete initialization notice:', autoErr);
+            console.info('Places Autocomplete notice:', autoErr);
           }
         }
 

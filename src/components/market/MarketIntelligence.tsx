@@ -214,6 +214,15 @@ export const MarketIntelligence: React.FC = () => {
     filteredMandis[0] ||
     null;
 
+  // Dynamically update trend chart whenever the selected mandi or commodity changes
+  useEffect(() => {
+    if (activeMandi) {
+      getMarketTrends(activeMandi.commodity, activeMandi.marketName)
+        .then((trend) => setTrendData(trend))
+        .catch((e) => console.warn('Dynamic trend load error:', e));
+    }
+  }, [activeMandi?.marketName, activeMandi?.commodity]);
+
   // All active mandis trading selected commodity across Maharashtra
   const statewideMandisForCommodity = useMemo(() => {
     if (!selectedCommodity || selectedCommodity === 'All') return [];

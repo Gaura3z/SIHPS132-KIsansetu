@@ -35,6 +35,9 @@ export interface ProduceLot {
   variety: string;
   grade: QualityGrade;
   quantityQuintals: number;
+  totalQuantityQuintals?: number;
+  allocatedQuantityQuintals?: number;
+  soldQuantityQuintals?: number;
   expectedPricePerQtl: number;
   harvestDate: string;
   moisturePercentage: number;
@@ -81,6 +84,14 @@ export interface BuyerDemand {
   maxDistanceKm: number;
   requiredByDate: string;
   paymentTerms: '100% Escrow on Verification' | '50% Dispatch + 50% Delivery' | 'Instant Direct UPI';
+  minLotSizeQuintals?: number;
+  maxForeignMatterPct?: number;
+  minCaliberSizeMm?: number;
+  certificationRequired?: string;
+  packagingPreference?: string;
+  deliveryMode?: 'EX_FARMGATE' | 'DELIVERED_TO_WAREHOUSE' | 'SHARED_FREIGHT';
+  preferredDistricts?: string[];
+  procurementNotes?: string;
   status: 'ACTIVE' | 'PARTIALLY_FULFILLED' | 'COMPLETED' | 'CANCELLED';
   createdAt: string;
 }
@@ -264,6 +275,22 @@ export interface TransactionDeal {
     verifiedAt: string;
     verifiedBy: string;
     approved: boolean;
+  };
+  settlementApproval?: {
+    buyerReleased?: {
+      approved: boolean;
+      approvedAt?: string;
+      actorName?: string;
+      utrRef?: string;
+      notes?: string;
+    };
+    farmerReceived?: {
+      approved: boolean;
+      approvedAt?: string;
+      actorName?: string;
+      bankAccountRef?: string;
+      notes?: string;
+    };
   };
   createdAt: string;
   updatedAt: string;
@@ -480,6 +507,44 @@ export interface ScoreBreakdown {
   qualityScore: number; // up to 10 pts
 }
 
+export type DataRealityClassification =
+  | 'REAL_LIVE_API_DATA'
+  | 'REAL_DATABASE_DATA'
+  | 'CALCULATED_BY_KISANSETU'
+  | 'ESTIMATED'
+  | 'SEEDED_DEMO_DATA'
+  | 'SIMULATED_WORKFLOW'
+  | 'HARDCODED'
+  | 'UNAVAILABLE';
+
+export interface TransportBreakdown {
+  distanceKm: number;
+  distanceCalculated: boolean;
+  vehicleType: VehicleType;
+  vehicleLabel: string;
+  vehicleCapacityQuintals: number;
+  ratePerKm: number;
+  tripFreight: number;
+  loadingUnloadingCharges: number;
+  totalTransportCost: number;
+  costPerQuintal: number;
+  costPerKg: number;
+  howCalculated: string;
+  distanceDataSource: string;
+  pricingSource: string;
+}
+
+export interface StorageBreakdown {
+  warehouseName: string;
+  holdingDays: number;
+  monthlyTariffPerQtl: number;
+  storageCostPerQtl: number;
+  totalStorageCost: number;
+  expectedBenchmarkPricePerQtl?: number;
+  modelAssumptions?: string;
+  capacityStatus: string;
+}
+
 export interface NetRealisationOption {
   id: string;
   channelType: 'DIRECT_BUYER' | 'APMC_MANDI' | 'FPO_AGGREGATION' | 'STORAGE_HOLD_30D';
@@ -506,17 +571,38 @@ export interface NetRealisationOption {
   recommended: boolean;
   score: number;
   reasons: string[];
+  explainableSignals?: { signal: string; impact: string; isPositive: boolean }[];
   dataFreshness: string;
   paymentCertainty: string;
   categoryTags?: string[];
   answers?: OptionFarmerAnswers;
   scoreBreakdown?: ScoreBreakdown;
+  transportBreakdown?: TransportBreakdown;
+  storageBreakdown?: StorageBreakdown;
+  dataReality?: DataRealityClassification;
   demandQuantityQuintals?: number;
   isVerified?: boolean;
   transitRiskNote?: string;
   timeWindow?: string;
   originCoordinates?: { lat: number; lng: number; name?: string };
   destinationCoordinates?: { lat: number; lng: number; name?: string };
+}
+
+export interface DailyAgrometForecast {
+  date: string;
+  dayName: string;
+  dateFormatted: string;
+  maxTempC: number;
+  minTempC: number;
+  condition: string;
+  weatherCode: number;
+  precipitationRiskPct: number;
+  precipitationMm: number;
+  windSpeedKmh: number;
+  harvestSuitability: 'OPTIMAL' | 'MODERATE' | 'UNFAVORABLE';
+  harvestAdvisory: string;
+  transportRisk: 'LOW' | 'MEDIUM' | 'HIGH';
+  transportAdvisory: string;
 }
 
 export interface WeatherCondition {
@@ -532,6 +618,9 @@ export interface WeatherCondition {
   dataSource: string;
   observationTime: string;
   isRealData: boolean;
+  forecast?: DailyAgrometForecast[];
+  harvestSummary?: string;
+  transportSummary?: string;
 }
 
 export interface FarmerAssistantExtraction {

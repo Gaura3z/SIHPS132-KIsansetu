@@ -26,10 +26,14 @@ import {
   Droplets,
   Wind,
   Lock,
+  Mic,
+  ArrowUp,
+  Square,
 } from 'lucide-react';
 import { NetRealisationOption, ProduceLot, WeatherCondition } from '../../types.js';
 import { fetchDistrictWeather, assessProduceTransitWeatherRisk } from '../../services/weatherService.js';
 import { Badge } from '../common/Badge.js';
+import { useLanguage } from '../../context/LanguageContext.js';
 
 interface DecisionAssistantPanelProps {
   lot: ProduceLot;
@@ -69,11 +73,99 @@ export const DecisionAssistantPanel: React.FC<DecisionAssistantPanelProps> = ({
   onOpenRoute,
   onProceedWithOption,
 }) => {
+  const { language } = useLanguage();
   const [weather, setWeather] = useState<WeatherCondition | null>(null);
   const [weatherLoading, setWeatherLoading] = useState<boolean>(true);
   const [chatOpen, setChatOpen] = useState<boolean>(false);
   const [inputQuery, setInputQuery] = useState<string>('');
   const [isTyping, setIsTyping] = useState<boolean>(false);
+  const [isListening, setIsListening] = useState<boolean>(false);
+  const [voiceTranscript, setVoiceTranscript] = useState<string>('');
+  const [recognitionInstance, setRecognitionInstance] = useState<any>(null);
+  const [waveAmplitudes, setWaveAmplitudes] = useState<number[]>([
+    6, 10, 16, 24, 30, 26, 18, 12, 8, 6
+  ]);
+
+  useEffect(() => {
+    let animInterval: any;
+    if (isListening) {
+      animInterval = setInterval(() => {
+        setWaveAmplitudes((prev) =>
+          prev.map((_, i) => {
+            const dist = Math.abs(i - 4.5);
+            const maxH = Math.max(6, 32 - dist * 4);
+            return Math.floor(Math.random() * maxH) + 6;
+          })
+        );
+      }, 75);
+    }
+    return () => clearInterval(animInterval);
+  }, [isListening]);
+
+  const startVoiceInput = () => {
+    const SpeechRecognition =
+      (window as any).SpeechRecognition || (window as any).webkitSpeechRecognition;
+    if (!SpeechRecognition) {
+      alert(
+        language === 'mr'
+          ? 'तुमच्या ब्राउझरमध्ये व्हॉईस सपोर्ट उपलब्ध नाही.'
+          : 'Voice speech recognition is not supported in this browser. Please type your query.'
+      );
+      return;
+    }
+    try {
+      const recognition = new SpeechRecognition();
+      recognition.continuous = false;
+      recognition.interimResults = true;
+      recognition.lang = language === 'mr' ? 'mr-IN' : 'en-IN';
+
+      recognition.onstart = () => {
+        setIsListening(true);
+        setVoiceTranscript('');
+      };
+
+      recognition.onresult = (event: any) => {
+        const text = Array.from(event.results)
+          .map((r: any) => r[0].transcript)
+          .join('');
+        setVoiceTranscript(text);
+      };
+
+      recognition.onerror = (err: any) => {
+        console.error('Speech recognition error:', err);
+        setIsListening(false);
+      };
+
+      recognition.onend = () => {
+        setIsListening(false);
+      };
+
+      recognition.start();
+      setRecognitionInstance(recognition);
+    } catch (e) {
+      console.error(e);
+      setIsListening(false);
+    }
+  };
+
+  const stopVoiceInput = () => {
+    if (recognitionInstance) {
+      try {
+        recognitionInstance.stop();
+      } catch (e) {}
+    }
+    setIsListening(false);
+  };
+
+  const handleSendVoiceQuery = () => {
+    const textToSend = voiceTranscript.trim() || inputQuery.trim();
+    stopVoiceInput();
+    if (textToSend) {
+      handleSendMessage(textToSend);
+      setVoiceTranscript('');
+      setInputQuery('');
+    }
+  };
 
   // Initial welcome message
   const [messages, setMessages] = useState<Message[]>([
@@ -161,14 +253,18 @@ export const DecisionAssistantPanel: React.FC<DecisionAssistantPanelProps> = ({
     const picks: SmartPick[] = [];
 
     if (fastCash) {
+      const transitHours = getTransitHours(fastCash);
+      const transitText = fastCash.distanceKm <= 35
+        ? `~1.5-2h Direct Transit`
+        : `~${transitHours}h (${fastCash.distanceKm} km)`;
       picks.push({
         category: 'FAST_CASH_ZERO_WASTE',
         badgeTitle: '⚡ Fast Cash & Zero Waste (Sell Immediately)',
         badgeColor: 'bg-emerald-600 text-white',
         option: fastCash,
-        reason: `Intake within ${Math.max(1, getTransitHours(fastCash))} hours at ${getWhere(fastCash)}. Prevents crop rotting and weight loss.`,
+        reason: `Intake within realistic transit window at ${getWhere(fastCash)}. Prevents crop rotting and weight loss.`,
         spoilageRisk: 'MINIMAL',
-        estimatedTimeline: `${Math.max(1, getTransitHours(fastCash))}h Delivery • Same-Day Bank Settlement`,
+        estimatedTimeline: `${transitText} • Direct Bank Transfer`,
         whyItMatters: 'Nearest verified collection point. No queue waiting in open sun or rain, zero risk of produce decay.',
       });
     }
@@ -182,7 +278,7 @@ export const DecisionAssistantPanel: React.FC<DecisionAssistantPanelProps> = ({
         reason: `Generates ₹${maxProfit.netRealisationPerQtl}/Qtl in your bank account (Total: ₹${getTotalNet(maxProfit).toLocaleString()}).`,
         spoilageRisk: maxProfit.channelType === 'STORAGE_HOLD_30D' ? 'LOW' : 'LOW',
         estimatedTimeline:
-          maxProfit.channelType === 'STORAGE_HOLD_30D' ? '30-Day Scientific Holding' : '1-2 Days Transit & Weighing',
+          maxProfit.channelType === 'STORAGE_HOLD_30D' ? '30-Day Scientific Holding' : 'Direct Scheduled Route',
         whyItMatters: `Highest net in-pocket payout after deducting ₹${getFreight(maxProfit)} freight and mandi expenses.`,
       });
     }
@@ -195,7 +291,7 @@ export const DecisionAssistantPanel: React.FC<DecisionAssistantPanelProps> = ({
         option: bestSecure,
         reason: `Institutional contract with ${getWhere(bestSecure)}. Digital weighbridge and 100% escrow payment backing.`,
         spoilageRisk: 'LOW',
-        estimatedTimeline: '24-48h Scheduled Dispatch',
+        estimatedTimeline: 'Verified Weighbridge Receipt',
         whyItMatters: 'Zero broker cut, transparent moisture assay, no arbitrary price cuts at the yard gate.',
       });
     }
@@ -474,48 +570,129 @@ export const DecisionAssistantPanel: React.FC<DecisionAssistantPanelProps> = ({
                     </div>
                   </div>
 
-                  {/* Customer Priority Value Highlights */}
+                  {/* Customer Priority Value Highlights - 100% Honest & Achievable Operational Commitments */}
                   <div className="my-3 space-y-2">
-                    {/* Box 1: 1-Hour Delivery / Short Transit */}
-                    <div className="p-2 rounded-lg bg-amber-950/40 border border-amber-500/50 text-amber-200 flex items-center gap-2 shadow-2xs">
-                      <Zap className="w-4 h-4 text-amber-400 shrink-0" />
-                      <div className="leading-tight">
-                        <span className="font-bold text-amber-300 block text-xs">
-                          ⚡ 1-Hour Delivery / Short Transit
-                        </span>
-                        <span className="text-[10px] text-amber-200/80">
-                          {pick.option.channelType === 'DIRECT_BUYER'
-                            ? 'Instant vehicle assignment • Zero waiting at gate • No crop spoilage'
-                            : 'Direct electronic gate pass • Skip auction queue • Safe transit'}
-                        </span>
-                      </div>
-                    </div>
+                    {/* Box 1: Realistic Direct Transit Commitment */}
+                    {(() => {
+                      const dist = pick.option.distanceKm || 30;
+                      let transitTitle = '';
+                      let transitDesc = '';
+                      if (dist <= 35) {
+                        transitTitle = language === 'mr' ? `⏱️ स्थानिक थेट वाहतूक (~१.५-२ तास • ${dist} किमी)` : `⏱️ Local Direct Transit (~1.5 - 2 hrs • ${dist} km)`;
+                        transitDesc = language === 'mr'
+                          ? 'थेट शेतातून गाडी • जीपीएस ट्रॅकिंग • गेटवर शून्य वेटिंग • थेट डिजिटल वजन'
+                          : 'Direct farmgate pickup • GPS tracking • Zero gate wait • Electronic weighbridge';
+                      } else if (dist <= 90) {
+                        const minH = Math.max(2, Math.round(dist / 35));
+                        const maxH = Math.max(3, Math.round(dist / 25));
+                        transitTitle = language === 'mr' ? `⏱️ प्रादेशिक थेट वाहतूक (~${minH}-${maxH} तास • ${dist} किमी)` : `⏱️ Regional Scheduled Transit (~${minH} - ${maxH} hrs • ${dist} km)`;
+                        transitDesc = language === 'mr'
+                          ? 'आरक्षित अनलोडिंग स्लॉट • थेट ई-गेटपास • वेळेवर पोहोच'
+                          : 'Reserved unloading bay • Direct electronic gatepass • No auction queue delay';
+                      } else {
+                        const minH = Math.max(4, Math.round(dist / 38));
+                        const maxH = Math.max(5, Math.round(dist / 28));
+                        transitTitle = language === 'mr' ? `⏱️ हायवे थेट वाहतूक (~${minH}-${maxH} तास • ${dist} किमी)` : `⏱️ Highway Scheduled Transit (~${minH} - ${maxH} hrs • ${dist} km)`;
+                        transitDesc = language === 'mr'
+                          ? 'ई-वे बिल सह थेट गाडी • वाटेत थांबणे नाही • सुरक्षित ताडपत्री वाहतूक'
+                          : 'Direct highway dispatch with e-Way bill • No intermediate halts • Tarp protected';
+                      }
+                      return (
+                        <div className="p-2 rounded-lg bg-amber-950/40 border border-amber-500/50 text-amber-200 flex items-center gap-2 shadow-2xs">
+                          <Zap className="w-4 h-4 text-amber-400 shrink-0" />
+                          <div className="leading-tight">
+                            <span className="font-bold text-amber-300 block text-xs">
+                              {transitTitle}
+                            </span>
+                            <span className="text-[10px] text-amber-200/80">
+                              {transitDesc}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })()}
 
-                    {/* Box 2: Same-Day Bank Settlement */}
-                    <div className="p-2 rounded-lg bg-emerald-950/50 border border-emerald-500/50 text-emerald-200 flex items-center gap-2 shadow-2xs">
-                      <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
-                      <div className="leading-tight">
-                        <span className="font-bold text-emerald-300 block text-xs">
-                          💳 Same-Day Bank Settlement
-                        </span>
-                        <span className="text-[10px] text-emerald-200/80">
-                          Guaranteed direct money in the bank within 24h
-                        </span>
-                      </div>
-                    </div>
+                    {/* Box 2: Honest Bank Settlement Timeline */}
+                    {(() => {
+                      const channel = pick.option.channelType;
+                      let settTitle = '';
+                      let settDesc = '';
+                      if (channel === 'DIRECT_BUYER') {
+                        settTitle = language === 'mr' ? '💳 थेट डिजिटल बँक ट्रान्सफर (काटा पावती मिळताच T+0/T+1)' : '💳 Digital Bank Transfer (T+0 / T+1 on Weighing Slip)';
+                        settDesc = language === 'mr'
+                          ? 'काट्यावर इलेक्ट्रॉनिक वजन नोंद होताच २४ तासांत थेट IMPS/NEFT द्वारे शेतकरी खात्यात जमा'
+                          : 'Direct IMPS/NEFT into farmer bank account within 24h of destination electronic weighbridge slip';
+                      } else if (channel === 'APMC_MANDI') {
+                        settTitle = language === 'mr' ? '🧾 एपीएमसी अधिकृत बँक सेटलमेंट (T+1)' : '🧾 APMC Regulated Bank Settlement (T+1)';
+                        settDesc = language === 'mr'
+                          ? 'बाजार समिती नियमांनुसार अधिकृत अडत्या पावती व थेट बँक खात्यात आरटीजीएस'
+                          : 'Statutory APMC payment slip and direct bank transfer per Mandi Board regulations';
+                      } else if (channel === 'FPO_AGGREGATION') {
+                        settTitle = language === 'mr' ? '🤝 एफपीओ थेट सदस्य बँक क्रेडिट (T+0)' : '🤝 FPO Member Bank Credit (T+0)';
+                        settDesc = language === 'mr'
+                          ? 'संकलन काटा पावतीवर थेट शेतकरी उत्पादक कंपनीकडून त्वरित बँक जमा'
+                          : 'Collective aggregation weighbridge receipt with instant member bank credit';
+                      } else {
+                        settTitle = language === 'mr' ? '🌾 e-NWR इलेक्ट्रॉनिक वखार पावती (७०% तारण कर्ज)' : '🌾 e-NWR Electronic Warehouse Receipt (70% Advance)';
+                        settDesc = language === 'mr'
+                          ? 'WDRA अधिकृत वखारीत साठवणूक पावतीवर तातडीने बँक कर्ज, जबरदस्ती विक्री नाही'
+                          : 'WDRA-licensed negotiable warehouse receipt for immediate bank pledge advance, avoid distress sale';
+                      }
+                      return (
+                        <div className="p-2 rounded-lg bg-emerald-950/50 border border-emerald-500/50 text-emerald-200 flex items-center gap-2 shadow-2xs">
+                          <ShieldCheck className="w-4 h-4 text-emerald-400 shrink-0" />
+                          <div className="leading-tight">
+                            <span className="font-bold text-emerald-300 block text-xs">
+                              {settTitle}
+                            </span>
+                            <span className="text-[10px] text-emerald-200/80">
+                              {settDesc}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })()}
 
-                    {/* Box 3: 100% Escrow Protected & Digital Weight */}
-                    <div className="p-2 rounded-lg bg-cyan-950/50 border border-cyan-500/50 text-cyan-200 flex items-center gap-2 shadow-2xs">
-                      <Lock className="w-4 h-4 text-cyan-400 shrink-0" />
-                      <div className="leading-tight">
-                        <span className="font-bold text-cyan-300 block text-xs">
-                          🔒 100% Escrow Protected & Digital Weight
-                        </span>
-                        <span className="text-[10px] text-cyan-200/80">
-                          Zero payment default risk • Digital weighbridge calibrated
-                        </span>
-                      </div>
-                    </div>
+                    {/* Box 3: Escrow / Legal Protection Claim (Real & Achievable) */}
+                    {(() => {
+                      const channel = pick.option.channelType;
+                      let protTitle = '';
+                      let protDesc = '';
+                      if (channel === 'DIRECT_BUYER') {
+                        protTitle = language === 'mr' ? '🔒 १००% आयसीआयसीआय एस्क्रो बँक सुरक्षित' : '🔒 100% Pre-Funded ICICI Escrow Protected';
+                        protDesc = language === 'mr'
+                          ? 'गाडी निघण्यापूर्वी खरेदीदाराचे पैसे रिझर्व्ह बँक मान्यताप्राप्त एस्क्रो खात्यात जमा • काट्यावर पूर्ण खात्री'
+                          : 'Buyer funds pre-deposited into RBI-regulated escrow before dispatch • Zero payment default risk';
+                      } else if (channel === 'APMC_MANDI') {
+                        protTitle = language === 'mr' ? '🏛️ बाजार समिती वैधानिक संरक्षण' : '🏛️ APMC Statutory Board Protection';
+                        protDesc = language === 'mr'
+                          ? 'महाराष्ट्र कृषी उत्पन्न बाजार समिती कायद्यानुसार अधिकृत लिलाव, वजन व वाद निवारण हमी'
+                          : 'Regulated trade under Maharashtra APMC Act • Statutory weighbridge and dispute desk security';
+                      } else if (channel === 'FPO_AGGREGATION') {
+                        protTitle = language === 'mr' ? '🛡️ शेतकरी कंपनी सामूहिक हमी' : '🛡️ Farmer-Owned FPC Collective Security';
+                        protDesc = language === 'mr'
+                          ? 'शेतकरी सदस्यांचे पारदर्शक वजन, गुणवत्ता तपासणी व शून्य खाजगी दलाल फसवणूक'
+                          : 'Transparent digital moisture/grade assay by farmer-producer company members';
+                      } else {
+                        protTitle = language === 'mr' ? '🏬 वैज्ञानिक विमा संरक्षणासह साठवणूक' : '🏬 100% Insured Scientific Storage';
+                        protDesc = language === 'mr'
+                          ? 'अग्निशामक व कीड प्रतिबंधक विमा • हवामान नियंत्रणासह मालाचे वजन व प्रत टिकून राहते'
+                          : 'Comprehensive fire/pest insurance • Humidity-controlled scientific aeration prevents rotting';
+                      }
+                      return (
+                        <div className="p-2.5 rounded-xl bg-cyan-950/60 border border-cyan-500/50 text-cyan-200 flex items-center gap-2.5 shadow-xs">
+                          <Lock className="w-4 h-4 text-cyan-400 shrink-0" />
+                          <div className="leading-tight">
+                            <span className="font-bold text-cyan-300 block text-xs">
+                              {protTitle}
+                            </span>
+                            <span className="text-[10px] text-cyan-100/90 leading-snug block mt-0.5">
+                              {protDesc}
+                            </span>
+                          </div>
+                        </div>
+                      );
+                    })()}
                   </div>
 
                   {/* Why this stops waste */}
@@ -693,29 +870,115 @@ export const DecisionAssistantPanel: React.FC<DecisionAssistantPanelProps> = ({
               )}
             </div>
 
-            {/* Input Form */}
-            <div className="flex items-center gap-2">
-              <input
-                type="text"
-                value={inputQuery}
-                onChange={(e) => setInputQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') handleSendMessage();
-                }}
-                placeholder="Ask about fast cash, deductions, transit risk or buyers (मराठी/English)..."
-                className="flex-1 bg-slate-900 border border-slate-700 rounded-xl px-3.5 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
-              />
+            {/* Input Form & Image 1 Voice Visualizer */}
+            {isListening ? (
+              <div className="flex flex-col gap-2 w-full">
+                <div className="flex items-center justify-between w-full h-14 px-4 py-2 bg-slate-900 border border-indigo-500/40 rounded-2xl shadow-xl shadow-indigo-950/50">
+                  {/* Waveform dots and glowing capsules exactly matching Image 1 */}
+                  <div className="flex items-center gap-1.5 flex-1 overflow-hidden justify-center px-2">
+                    {/* Left fading dots */}
+                    <span className="w-1 h-1 rounded-full bg-slate-700/50" />
+                    <span className="w-1 h-1 rounded-full bg-slate-700/70" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-indigo-900/80" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-indigo-700/80" />
+                    <span className="w-2 h-2 rounded-full bg-indigo-500/80" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
 
-              <button
-                type="button"
-                onClick={() => handleSendMessage()}
-                disabled={!inputQuery.trim() || isTyping}
-                className="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer shrink-0"
-              >
-                <span>Ask</span>
-                <Send className="w-3.5 h-3.5" />
-              </button>
-            </div>
+                    {/* Center glowing pills with purple-blue gradient */}
+                    {waveAmplitudes.map((amp, idx) => (
+                      <span
+                        key={idx}
+                        className="w-2 rounded-full bg-gradient-to-t from-blue-500 via-indigo-400 to-purple-400 transition-all duration-75 shadow-sm shadow-purple-500/50"
+                        style={{
+                          height: `${amp}px`,
+                          opacity: 0.85 + Math.random() * 0.15,
+                        }}
+                      />
+                    ))}
+
+                    {/* Right fading dots */}
+                    <span className="w-2.5 h-2.5 rounded-full bg-blue-500" />
+                    <span className="w-2 h-2 rounded-full bg-indigo-500/80" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-indigo-700/80" />
+                    <span className="w-1.5 h-1.5 rounded-full bg-indigo-900/80" />
+                    <span className="w-1 h-1 rounded-full bg-slate-700/70" />
+                    <span className="w-1 h-1 rounded-full bg-slate-700/50" />
+                  </div>
+
+                  {/* Buttons on right: Stop & Send matching Image 1 */}
+                  <div className="flex items-center gap-2 shrink-0 ml-2">
+                    <button
+                      type="button"
+                      onClick={stopVoiceInput}
+                      title={language === 'mr' ? 'थांबवा (Stop)' : 'Stop recording'}
+                      className="w-8 h-8 rounded-full bg-slate-700/90 hover:bg-slate-600 flex items-center justify-center transition-all cursor-pointer shadow-xs active:scale-95"
+                    >
+                      <span className="w-2.5 h-2.5 bg-white rounded-xs" />
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleSendVoiceQuery}
+                      title={language === 'mr' ? 'पाठवा (Send)' : 'Send voice query'}
+                      className="w-8 h-8 rounded-full bg-blue-600 hover:bg-blue-500 text-white flex items-center justify-center transition-all cursor-pointer shadow-md shadow-blue-500/40 active:scale-95"
+                    >
+                      <ArrowUp className="w-4 h-4 text-white stroke-[2.5]" />
+                    </button>
+                  </div>
+                </div>
+
+                {voiceTranscript ? (
+                  <div className="text-[11px] text-indigo-300 font-medium px-3 italic truncate flex items-center gap-1.5">
+                    <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
+                    <span>"{voiceTranscript}"</span>
+                  </div>
+                ) : (
+                  <div className="text-[10px] text-slate-400 text-center italic">
+                    {language === 'mr'
+                      ? '🎙️ बोला... (उदा. "कांदा आज विकू की साठवू?", "मुंबईला गाडी पाठवणे सुरक्षित आहे का?")'
+                      : '🎙️ Listening... (e.g. "Should I sell or store?", "Is transit safe today?")'}
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="flex items-center gap-2">
+                <div className="relative flex-1">
+                  <input
+                    type="text"
+                    value={inputQuery}
+                    onChange={(e) => setInputQuery(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter') handleSendMessage();
+                    }}
+                    placeholder={
+                      language === 'mr'
+                        ? 'रोकड, वाहतूक किंवा खरेदीदारांबद्दल विचारा (मराठी/English)...'
+                        : 'Ask about fast cash, deductions, transit risk or buyers (मराठी/English)...'
+                    }
+                    className="w-full bg-slate-900 border border-slate-700 rounded-xl pl-3.5 pr-10 py-2.5 text-xs text-white placeholder-slate-500 focus:outline-none focus:ring-2 focus:ring-emerald-500 transition-all"
+                  />
+
+                  <button
+                    type="button"
+                    onClick={startVoiceInput}
+                    title={language === 'mr' ? 'आवाजाने विचारा (Voice)' : 'Speak via Voice'}
+                    className="absolute right-2 top-1/2 -translate-y-1/2 p-1.5 rounded-lg text-emerald-400 hover:text-white hover:bg-emerald-600/40 transition-colors cursor-pointer"
+                  >
+                    <Mic className="w-4 h-4" />
+                  </button>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() => handleSendMessage()}
+                  disabled={!inputQuery.trim() || isTyping}
+                  className="px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white rounded-xl text-xs font-bold transition-colors flex items-center gap-1.5 cursor-pointer shrink-0"
+                >
+                  <span>{language === 'mr' ? 'विचारा' : 'Ask'}</span>
+                  <Send className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
           </div>
         )}
       </div>

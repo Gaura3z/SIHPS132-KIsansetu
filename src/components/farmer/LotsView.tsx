@@ -16,8 +16,10 @@ import {
   Search,
   MessageSquareDiff,
   ArrowRight,
+  Trash2,
+  ExternalLink,
 } from 'lucide-react';
-import { fetchProduceLots, createProduceLot } from '../../services/api.js';
+import { fetchProduceLots, createProduceLot, deleteProduceLot } from '../../services/api.js';
 import { ProduceCrop, ProduceLot, QualityGrade } from '../../types.js';
 import { Badge } from '../common/Badge.js';
 import { useAuth } from '../../context/AuthContext.js';
@@ -120,6 +122,22 @@ export const LotsView: React.FC = () => {
     }
   };
 
+  const [isDeleting, setIsDeleting] = useState<boolean>(false);
+  const [lotToDelete, setLotToDelete] = useState<ProduceLot | null>(null);
+
+  const confirmDeleteLot = async (lotId: string) => {
+    setIsDeleting(true);
+    try {
+      await deleteProduceLot(lotId);
+      setLots((prev) => prev.filter((l) => l.id !== lotId));
+      setLotToDelete(null);
+    } catch (err: any) {
+      console.error('Failed to delete lot:', err);
+    } finally {
+      setIsDeleting(false);
+    }
+  };
+
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
       {/* Header */}
@@ -196,45 +214,77 @@ export const LotsView: React.FC = () => {
                     {lot.grade}
                   </Badge>
                 </div>
-                <span
-                  className={`text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full ${
-                    lot.status === 'AVAILABLE'
-                      ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                      : lot.status === 'IN_DEAL'
-                      ? 'bg-blue-50 text-blue-700 border border-blue-200'
-                      : 'bg-amber-50 text-amber-700 border border-amber-200'
-                  }`}
-                >
-                  {lot.status}
-                </span>
+                <div className="flex items-center gap-1.5">
+                  <span
+                    className={`text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full ${
+                      lot.status === 'AVAILABLE'
+                        ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                        : lot.status === 'IN_DEAL'
+                        ? 'bg-blue-50 text-blue-700 border border-blue-200'
+                        : 'bg-amber-50 text-amber-700 border border-amber-200'
+                    }`}
+                  >
+                    {lot.status}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => setLotToDelete(lot)}
+                    className="p-1 rounded-lg text-slate-400 hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                    title={language === 'mr' ? 'हा शेतमाल हटवा (Delete Lot)' : 'Delete this harvest lot'}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                </div>
               </div>
 
               <p className="text-xs text-slate-600 font-medium">{lot.variety}</p>
 
               <div className="grid grid-cols-2 gap-2 mt-3 pt-3 border-t border-slate-100 text-xs">
                 <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Quantity</span>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">
+                    {language === 'mr' ? 'प्रमाण (वजन)' : 'Quantity'}
+                  </span>
                   <span className="font-bold text-slate-800">{lot.quantityQuintals} Quintals</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Expected Price</span>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">
+                    {language === 'mr' ? 'अपेक्षित भाव' : 'Expected Price'}
+                  </span>
                   <span className="font-bold text-emerald-700">₹{lot.expectedPricePerQtl}/Qtl</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Moisture</span>
-                  <span className="font-semibold text-slate-700">{lot.moisturePercentage}%</span>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">
+                    {language === 'mr' ? 'गुणवत्ता प्रत' : 'Quality Grade'}
+                  </span>
+                  <span className="font-semibold text-slate-700">{lot.grade || 'Grade A'}</span>
                 </div>
                 <div>
-                  <span className="text-slate-400 block text-[10px] uppercase font-bold">Packaging</span>
+                  <span className="text-slate-400 block text-[10px] uppercase font-bold">
+                    {language === 'mr' ? 'पॅकेजिंग' : 'Packaging'}
+                  </span>
                   <span className="font-semibold text-slate-700 truncate block">{lot.packagingType}</span>
                 </div>
               </div>
 
-              <div className="mt-3 text-[11px] text-slate-500 flex items-center gap-1.5">
-                <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-                <span className="truncate">
-                  {lot.village}, {lot.taluka}, {lot.district} ({lot.storageLocationType})
-                </span>
+              <div className="mt-3 text-[11px] text-slate-500 flex items-center justify-between gap-1.5">
+                <div className="flex items-center gap-1.5 truncate">
+                  <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                  <span className="truncate">
+                    {lot.village}, {lot.taluka}, {lot.district} ({lot.storageLocationType})
+                  </span>
+                </div>
+                {lot.coordinates && (
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${lot.coordinates.lat},${lot.coordinates.lng}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[10px] font-bold text-emerald-700 hover:text-emerald-800 flex items-center gap-1 shrink-0 px-2 py-0.5 rounded bg-emerald-50 border border-emerald-200 transition-colors"
+                    title="Open farmgate location in Google Maps"
+                  >
+                    <span>Google Maps</span>
+                    <ExternalLink className="w-2.5 h-2.5" />
+                  </a>
+                )}
               </div>
             </div>
 
@@ -572,29 +622,20 @@ export const LotsView: React.FC = () => {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 gap-3">
                 <div>
-                  <label className="block text-slate-500 font-bold mb-1">Grade</label>
+                  <label className="block text-slate-500 font-bold mb-1">
+                    {language === 'mr' ? 'गुणवत्ता प्रत (Grade)' : 'Quality Grade'}
+                  </label>
                   <select
                     value={formData.grade}
                     onChange={(e) => setFormData({ ...formData, grade: e.target.value as QualityGrade })}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:bg-white"
                   >
-                    <option value="Grade A">Grade A (FAQ High)</option>
-                    <option value="Grade B">Grade B (FAQ Medium)</option>
-                    <option value="Grade C">Grade C (Local Mix)</option>
+                    <option value="Grade A">Grade A (High Quality / FAQ)</option>
+                    <option value="Grade B">Grade B (Standard Mandi Quality)</option>
+                    <option value="Grade C">Grade C (Local Fair Average)</option>
                   </select>
-                </div>
-
-                <div>
-                  <label className="block text-slate-500 font-bold mb-1">Moisture %</label>
-                  <input
-                    type="number"
-                    step="0.1"
-                    value={formData.moisturePercentage}
-                    onChange={(e) => setFormData({ ...formData, moisturePercentage: Number(e.target.value) })}
-                    className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 text-xs font-semibold focus:bg-white"
-                  />
                 </div>
               </div>
 
@@ -706,6 +747,46 @@ export const LotsView: React.FC = () => {
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {/* Delete Confirmation Modal */}
+      {lotToDelete && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/70 backdrop-blur-xs">
+          <div className="bg-white rounded-2xl border border-slate-200 shadow-2xl max-w-md w-full p-6 space-y-4 animate-in fade-in zoom-in-95 duration-200">
+            <div className="w-12 h-12 rounded-2xl bg-rose-100 text-rose-600 flex items-center justify-center">
+              <Trash2 className="w-6 h-6" />
+            </div>
+            <div>
+              <h3 className="text-lg font-bold font-serif text-slate-900">
+                {language === 'mr' ? 'हा शेतमाल हटवायचा आहे का?' : 'Delete Harvest Lot?'}
+              </h3>
+              <p className="text-xs text-slate-500 mt-1">
+                {language === 'mr'
+                  ? `तुम्हाला खात्री आहे का की तुम्ही ${lotToDelete.quantityQuintals} क्विंटल ${lotToDelete.crop} (${lotToDelete.variety}) शेतमाल काढून टाकू इच्छिता? ही कृती पूर्ववत केली जाऊ शकत नाही.`
+                  : `Are you sure you want to remove this ${lotToDelete.quantityQuintals} Qtl ${lotToDelete.crop} (${lotToDelete.variety}) lot? This cannot be undone.`}
+              </p>
+            </div>
+            <div className="flex items-center justify-end gap-3 pt-2">
+              <button
+                type="button"
+                onClick={() => setLotToDelete(null)}
+                disabled={isDeleting}
+                className="px-4 py-2 rounded-xl text-xs font-semibold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer"
+              >
+                {language === 'mr' ? 'रद्द करा' : 'Cancel'}
+              </button>
+              <button
+                type="button"
+                onClick={() => confirmDeleteLot(lotToDelete.id)}
+                disabled={isDeleting}
+                className="px-4 py-2 rounded-xl text-xs font-bold text-white bg-rose-600 hover:bg-rose-700 disabled:opacity-50 transition-colors shadow-xs flex items-center gap-1.5 cursor-pointer"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>{isDeleting ? 'Deleting...' : language === 'mr' ? 'होय, हटवा' : 'Yes, Delete Lot'}</span>
+              </button>
+            </div>
           </div>
         </div>
       )}
