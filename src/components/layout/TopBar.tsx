@@ -212,7 +212,14 @@ export const TopBar: React.FC = () => {
               onClick={() => setIsAuthModalOpen(true)}
               className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold transition-all shadow-xs cursor-pointer"
             >
-              <span>{language === 'mr' ? 'नोंदणी / लॉगिन' : 'Login / Register'}</span>
+              {user?.name ? (
+                <>
+                  <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
+                  <span className="truncate max-w-[100px]">{user.name.split(' ')[0]}</span>
+                </>
+              ) : (
+                <span>{language === 'mr' ? 'नोंदणी / लॉगिन' : 'Login / Register'}</span>
+              )}
             </button>
 
             {/* Quick Role Switcher Pill */}
@@ -224,10 +231,10 @@ export const TopBar: React.FC = () => {
                 <currentConfig.icon className="w-4 h-4" />
                 <div className="text-left hidden md:block">
                   <div className="leading-tight text-slate-900 font-bold">
-                    {currentConfig.label[language]}
+                    {user?.name ? user.name.split(' ')[0] : currentConfig.label[language]}
                   </div>
                   <div className="text-[10px] text-slate-500 font-normal truncate max-w-[110px]">
-                    {currentConfig.name[language].split(' ')[0]}
+                    {user?.name ? currentConfig.label[language] : currentConfig.name[language].split(' ')[0]}
                   </div>
                 </div>
                 <ChevronDown className="w-3.5 h-3.5 opacity-60 ml-0.5" />

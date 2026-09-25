@@ -29,11 +29,15 @@ import {
   Mic,
   ArrowUp,
   Square,
+  X,
 } from 'lucide-react';
 import { NetRealisationOption, ProduceLot, WeatherCondition } from '../../types.js';
 import { fetchDistrictWeather, assessProduceTransitWeatherRisk } from '../../services/weatherService.js';
+import { explainWeatherAdvisory } from '../../services/api.js';
+import { BuyerNegotiationModal } from '../deals/BuyerNegotiationModal.js';
 import { Badge } from '../common/Badge.js';
 import { useLanguage } from '../../context/LanguageContext.js';
+import { MessageSquare } from 'lucide-react';
 
 interface DecisionAssistantPanelProps {
   lot: ProduceLot;
@@ -74,6 +78,7 @@ export const DecisionAssistantPanel: React.FC<DecisionAssistantPanelProps> = ({
   onProceedWithOption,
 }) => {
   const { language } = useLanguage();
+  const isMarathi = language === 'mr';
   const [weather, setWeather] = useState<WeatherCondition | null>(null);
   const [weatherLoading, setWeatherLoading] = useState<boolean>(true);
   const [chatOpen, setChatOpen] = useState<boolean>(false);
@@ -85,6 +90,39 @@ export const DecisionAssistantPanel: React.FC<DecisionAssistantPanelProps> = ({
   const [waveAmplitudes, setWaveAmplitudes] = useState<number[]>([
     6, 10, 16, 24, 30, 26, 18, 12, 8, 6
   ]);
+
+  // AI Weather explanation & Buyer negotiation modal states
+  const [negotiatingOption, setNegotiatingOption] = useState<NetRealisationOption | null>(null);
+  const [showAiAdvisoryModal, setShowAiAdvisoryModal] = useState<boolean>(false);
+  const [aiAdvisoryLoading, setAiAdvisoryLoading] = useState<boolean>(false);
+  const [aiAdvisoryResult, setAiAdvisoryResult] = useState<{
+    simpleExplanation: string;
+    safetyScore: number;
+    keyPoints: string[];
+    recommendedAction: string;
+  } | null>(null);
+
+  const handleExplainWeather = async () => {
+    setShowAiAdvisoryModal(true);
+    if (aiAdvisoryResult) return;
+    setAiAdvisoryLoading(true);
+    try {
+      const res = await explainWeatherAdvisory({
+        crop: lot.crop,
+        district: lot.district,
+        condition: weather?.condition || 'Partly Cloudy',
+        temperatureC: weather?.temperatureC || 28,
+        precipitationRiskPct: weather?.precipitationRiskPct || 12,
+        advisoryText: weatherRisk.advisoryText || '',
+        language: isMarathi ? 'mr' : 'en',
+      });
+      setAiAdvisoryResult(res);
+    } catch (err) {
+      console.error('Weather explain failed:', err);
+    } finally {
+      setAiAdvisoryLoading(false);
+    }
+  };
 
   useEffect(() => {
     let animInterval: any;
@@ -255,44 +293,58 @@ export const DecisionAssistantPanel: React.FC<DecisionAssistantPanelProps> = ({
     if (fastCash) {
       const transitHours = getTransitHours(fastCash);
       const transitText = fastCash.distanceKm <= 35
-        ? `~1.5-2h Direct Transit`
+        ? (isMarathi ? `~१.५-२ तास थेट वाहतूक` : `~1.5-2h Direct Transit`)
         : `~${transitHours}h (${fastCash.distanceKm} km)`;
       picks.push({
         category: 'FAST_CASH_ZERO_WASTE',
-        badgeTitle: '⚡ Fast Cash & Zero Waste (Sell Immediately)',
+        badgeTitle: isMarathi ? '⚡ त्वरित विक्री • शून्य नुकसान (Fast Cash)' : '⚡ Fast Cash & Zero Waste (Sell Immediately)',
         badgeColor: 'bg-emerald-600 text-white',
         option: fastCash,
-        reason: `Intake within realistic transit window at ${getWhere(fastCash)}. Prevents crop rotting and weight loss.`,
+        reason: isMarathi
+          ? `${getWhere(fastCash)} येथे माल लवकर स्वीकारला जाईल. शेतमाल खराब न होता तातडीने पैसे मिळतील.`
+          : `Intake within realistic transit window at ${getWhere(fastCash)}. Prevents crop rotting and weight loss.`,
         spoilageRisk: 'MINIMAL',
-        estimatedTimeline: `${transitText} • Direct Bank Transfer`,
-        whyItMatters: 'Nearest verified collection point. No queue waiting in open sun or rain, zero risk of produce decay.',
+        estimatedTimeline: `${transitText} • ${isMarathi ? 'थेट बँक ट्रान्सफर' : 'Direct Bank Transfer'}`,
+        whyItMatters: isMarathi
+          ? 'जवळचे संकलन केंद्र. उन्हात किंवा पावसात रांगेत तासनतास थांबणे नाही, मालाचे वजन व प्रत टिकून राहते.'
+          : 'Nearest verified collection point. No queue waiting in open sun or rain, zero risk of produce decay.',
       });
     }
 
     if (maxProfit) {
       picks.push({
         category: 'MAX_PROFIT_CHAMPION',
-        badgeTitle: '💰 Highest Net Bank Realisation',
+        badgeTitle: isMarathi ? '💰 सर्वाधिक निव्वळ नफा (जास्त पैसे)' : '💰 Highest Net Bank Realisation',
         badgeColor: 'bg-blue-600 text-white',
         option: maxProfit,
-        reason: `Generates ₹${maxProfit.netRealisationPerQtl}/Qtl in your bank account (Total: ₹${getTotalNet(maxProfit).toLocaleString()}).`,
+        reason: isMarathi
+          ? `वाहतूक व खर्च वजा जाता थेट बँक खात्यात ₹${maxProfit.netRealisationPerQtl}/क्विंटल (एकूण ₹${getTotalNet(maxProfit).toLocaleString()}) जमा होतील.`
+          : `Generates ₹${maxProfit.netRealisationPerQtl}/Qtl in your bank account (Total: ₹${getTotalNet(maxProfit).toLocaleString()}).`,
         spoilageRisk: maxProfit.channelType === 'STORAGE_HOLD_30D' ? 'LOW' : 'LOW',
         estimatedTimeline:
-          maxProfit.channelType === 'STORAGE_HOLD_30D' ? '30-Day Scientific Holding' : 'Direct Scheduled Route',
-        whyItMatters: `Highest net in-pocket payout after deducting ₹${getFreight(maxProfit)} freight and mandi expenses.`,
+          maxProfit.channelType === 'STORAGE_HOLD_30D'
+            ? (isMarathi ? '३० दिवस वैज्ञानिक वखार साठवणूक' : '30-Day Scientific Holding')
+            : (isMarathi ? 'थेट नियोजित मार्ग' : 'Direct Scheduled Route'),
+        whyItMatters: isMarathi
+          ? `वाहतूक भाडे (₹${getFreight(maxProfit)}) व सर्व खर्च वजा जाता खिशात राहणारा सर्वोच्च नफा.`
+          : `Highest net in-pocket payout after deducting ₹${getFreight(maxProfit)} freight and mandi expenses.`,
       });
     }
 
     if (bestSecure) {
       picks.push({
         category: 'GUARANTEED_SECURITY',
-        badgeTitle: '🛡️ 100% Escrow / FPO Guaranteed Weight',
+        badgeTitle: isMarathi ? '🛡️ १००% एस्क्रो बँक हमी व वजन' : '🛡️ 100% Escrow / FPO Guaranteed Weight',
         badgeColor: 'bg-purple-600 text-white',
         option: bestSecure,
-        reason: `Institutional contract with ${getWhere(bestSecure)}. Digital weighbridge and 100% escrow payment backing.`,
+        reason: isMarathi
+          ? `${getWhere(bestSecure)} कडून अधिकृत इलेक्ट्रॉनिक वजन काटा व १००% एस्क्रो पेमेंट सुरक्षा.`
+          : `Institutional contract with ${getWhere(bestSecure)}. Digital weighbridge and 100% escrow payment backing.`,
         spoilageRisk: 'LOW',
-        estimatedTimeline: 'Verified Weighbridge Receipt',
-        whyItMatters: 'Zero broker cut, transparent moisture assay, no arbitrary price cuts at the yard gate.',
+        estimatedTimeline: isMarathi ? 'प्रमाणित वजन काटा पावती' : 'Verified Weighbridge Receipt',
+        whyItMatters: isMarathi
+          ? 'शून्य दलाल कपात, अचूक ओलावा तपासणी आणि गेटवर कोणतीही मनमानी दरकपात नाही.'
+          : 'Zero broker cut, transparent moisture assay, no arbitrary price cuts at the yard gate.',
       });
     }
 
@@ -416,24 +468,26 @@ export const DecisionAssistantPanel: React.FC<DecisionAssistantPanelProps> = ({
             <div className="p-1.5 rounded-lg bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
               <Bot className="w-5 h-5 text-emerald-300" />
             </div>
-            <h2 className="text-xl font-bold font-serif text-white tracking-tight">
-              Your True Take-Home Bank Payout
+            <h2 className="text-lg sm:text-xl font-bold font-serif text-white tracking-tight">
+              {isMarathi ? 'शेतकरी विक्री निर्णय सल्लागार' : 'AI Selling Decision Advisor'}
             </h2>
             <span className="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-400/40">
-              Best Profit Comparison
+              {isMarathi ? 'सर्वोत्तम पर्याय' : 'Best Recommendations'}
             </span>
           </div>
           <p className="text-xs text-slate-300">
-            Comparing all selling channels against your {lot.crop} lot: eliminates crop spoilage, avoids mandi queues, and secures guaranteed bank payouts.
+            {isMarathi
+              ? `तुमच्या ${lot.crop} साठी सर्व विक्री मार्गांची तुलना: शून्य नुकसान, थेट वजन व खात्रीशीर बँक पेमेंट.`
+              : `Comparing all selling channels for your ${lot.crop} lot: eliminates crop spoilage, avoids mandi queues, and secures guaranteed bank payouts.`}
           </p>
         </div>
 
-        {/* Live Weather & Agromet Advisory Pill */}
+        {/* Live Weather & Advisory Pill */}
         <div className="flex items-center gap-3 bg-slate-800/90 border border-slate-700 px-3.5 py-2 rounded-xl shrink-0 text-xs">
           {weatherLoading ? (
             <div className="flex items-center gap-2 text-slate-400">
               <div className="w-3.5 h-3.5 border-2 border-emerald-400 border-t-transparent rounded-full animate-spin" />
-              <span>Checking {lot.district} Weather...</span>
+              <span>{isMarathi ? `${lot.district} हवामान तपासत आहे...` : `Checking ${lot.district} Weather...`}</span>
             </div>
           ) : weather ? (
             <div className="flex items-center gap-3">
@@ -463,37 +517,57 @@ export const DecisionAssistantPanel: React.FC<DecisionAssistantPanelProps> = ({
                 />
                 <span className="text-[11px] font-semibold text-slate-300">
                   {weatherRisk.riskLevel === 'HIGH'
-                    ? 'Rain Spoilage Alert'
-                    : 'Safe Transit Window'}
+                    ? (isMarathi ? 'पावसाचा इशारा' : 'Rain Alert')
+                    : (isMarathi ? 'सुरक्षित वाहतूक वेळ' : 'Safe Transit Window')}
                 </span>
               </div>
             </div>
           ) : (
-            <span className="text-slate-400">Weather feed active</span>
+            <span className="text-slate-400">{isMarathi ? 'हवामान सक्रिय' : 'Weather feed active'}</span>
           )}
         </div>
       </div>
 
-      {/* Weather Transit Advisory Note */}
+      {/* Simplified Weather Transit Advisory in Simple Marathi / English with AI Explain Button */}
       {weather && (
         <div
-          className={`p-3 rounded-xl text-xs flex items-start gap-2.5 border ${
+          className={`p-3.5 rounded-2xl text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 border ${
             weatherRisk.riskLevel === 'HIGH'
               ? 'bg-rose-950/40 border-rose-500/40 text-rose-200'
               : 'bg-emerald-950/40 border-emerald-500/30 text-emerald-200'
           }`}
         >
-          <AlertTriangle
-            className={`w-4 h-4 shrink-0 mt-0.5 ${
-              weatherRisk.riskLevel === 'HIGH' ? 'text-rose-400' : 'text-emerald-400'
-            }`}
-          />
-          <div>
-            <span className="font-bold uppercase tracking-wider text-[10px] block">
-              Agromet Transit Risk & Spoilage Advisory ({weather.district}):
-            </span>
-            <p className="mt-0.5 leading-relaxed">{weatherRisk.advisoryText}</p>
+          <div className="flex items-start gap-2.5">
+            <AlertTriangle
+              className={`w-4 h-4 shrink-0 mt-0.5 ${
+                weatherRisk.riskLevel === 'HIGH' ? 'text-rose-400' : 'text-emerald-400'
+              }`}
+            />
+            <div>
+              <span className="font-bold uppercase tracking-wider text-[11px] block text-emerald-300">
+                {isMarathi
+                  ? `हवामान व वाहतूक सुरक्षा सल्ला (${weather.district}):`
+                  : `Transit Weather & Safety Advisory (${weather.district}):`}
+              </span>
+              <p className="mt-0.5 leading-relaxed text-xs text-slate-200">
+                {isMarathi
+                  ? weather.precipitationRiskPct < 25
+                    ? `हवामान पूर्णपणे स्वच्छ आणि कोरडे आहे (${weather.temperatureC}°C). पाऊस पडण्याची शक्यता फक्त ${weather.precipitationRiskPct}% असून शेतमाल भिजण्याचा कोणताही धोका नाही. सुरक्षित वाहतूक करता येईल.`
+                    : `पावसाची शक्यता (${weather.precipitationRiskPct}%) असल्याने माल ताडपत्रीने सुरक्षित बांधून वाहतूक करावी.`
+                  : weatherRisk.advisoryText}
+              </p>
+            </div>
           </div>
+
+          {/* AI Explain in Simple Words Button */}
+          <button
+            type="button"
+            onClick={handleExplainWeather}
+            className="px-3.5 py-2 rounded-xl bg-emerald-700/80 hover:bg-emerald-600 active:scale-95 text-white font-bold text-xs shadow-sm flex items-center gap-1.5 transition-all shrink-0 cursor-pointer border border-emerald-400/40"
+          >
+            <Sparkles className="w-3.5 h-3.5 text-amber-300 animate-pulse" />
+            <span>{isMarathi ? '✨ AI द्वारे सोप्या भाषेत समजून घ्या' : '✨ Explain with AI'}</span>
+          </button>
         </div>
       )}
 
@@ -503,11 +577,15 @@ export const DecisionAssistantPanel: React.FC<DecisionAssistantPanelProps> = ({
           <div className="flex items-center gap-2">
             <Zap className="w-4 h-4 text-amber-400" />
             <h3 className="text-sm font-bold uppercase tracking-wider text-slate-200">
-              Top 3 Actionable Picks: Sell Immediately • Zero Waste • Maximum Cash
+              {isMarathi
+                ? 'तुमच्यासाठी सर्वोत्तम ३ पर्याय (त्वरित विक्री • शून्य नुकसान • जास्तीत जास्त पैसे)'
+                : 'Top 3 Actionable Picks: Sell Immediately • Zero Waste • Maximum Cash'}
             </h3>
           </div>
           <span className="text-[11px] text-slate-400">
-            Selected from {options.length} ranked options
+            {isMarathi
+              ? `${options.length} पर्यायांमधून निवडलेले`
+              : `Selected from ${options.length} ranked options`}
           </span>
         </div>
 
@@ -515,6 +593,8 @@ export const DecisionAssistantPanel: React.FC<DecisionAssistantPanelProps> = ({
           {topPicks.map((pick, index) => {
             const Icon = getChannelIcon(pick.option.channelType);
             const totalNet = getTotalNet(pick.option);
+            const isBuyerOrFpo =
+              pick.option.channelType === 'DIRECT_BUYER' || pick.option.channelType === 'FPO_AGGREGATION';
 
             return (
               <div
@@ -530,7 +610,7 @@ export const DecisionAssistantPanel: React.FC<DecisionAssistantPanelProps> = ({
                       {pick.badgeTitle}
                     </span>
                     <span className="text-[10px] font-mono text-slate-400">
-                      Rank #{pick.option.rank}
+                      {isMarathi ? `क्रमांक #${pick.option.rank}` : `Rank #${pick.option.rank}`}
                     </span>
                   </div>
 
@@ -553,16 +633,16 @@ export const DecisionAssistantPanel: React.FC<DecisionAssistantPanelProps> = ({
                   <div className="my-3 p-2.5 rounded-lg bg-slate-900/80 border border-slate-700/60 flex items-center justify-between">
                     <div>
                       <span className="text-[10px] text-slate-400 uppercase font-bold block">
-                        Net Bank Payout
+                        {isMarathi ? 'निव्वळ हातात येणारे पैसे' : 'Net Bank Payout'}
                       </span>
                       <div className="text-lg font-bold text-emerald-400 font-serif">
                         ₹{pick.option.netRealisationPerQtl}
-                        <span className="text-[11px] font-normal text-slate-400"> /Qtl</span>
+                        <span className="text-[11px] font-normal text-slate-400"> {isMarathi ? '/क्विंटल' : '/Qtl'}</span>
                       </div>
                     </div>
                     <div className="text-right">
                       <span className="text-[10px] text-slate-400 uppercase font-bold block">
-                        Total {lot.quantityQuintals} Qtl
+                        {isMarathi ? `एकूण ${lot.quantityQuintals} क्विंटल` : `Total ${lot.quantityQuintals} Qtl`}
                       </span>
                       <div className="text-sm font-bold text-slate-200 font-mono">
                         ₹{totalNet.toLocaleString()}
@@ -720,29 +800,42 @@ export const DecisionAssistantPanel: React.FC<DecisionAssistantPanelProps> = ({
                     }}
                     className="w-full py-2.5 px-3 rounded-xl bg-emerald-600 hover:bg-emerald-500 active:bg-emerald-700 text-white text-xs font-bold transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer ring-1 ring-emerald-400/40"
                   >
-                    <span>Go with this Option (Proceed)</span>
+                    <span>{isMarathi ? 'हा पर्याय निवडा आणि पुढे जा' : 'Go with this Option (Proceed)'}</span>
                     <ArrowRight className="w-3.5 h-3.5" />
                   </button>
 
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    {/* Buyer Negotiation Chat Trigger */}
+                    {isBuyerOrFpo && (
+                      <button
+                        type="button"
+                        onClick={() => setNegotiatingOption(pick.option)}
+                        className="flex-1 py-1.5 px-2 rounded-lg bg-amber-600 hover:bg-amber-500 text-white text-xs font-bold transition-all flex items-center justify-center gap-1 cursor-pointer shadow-xs whitespace-nowrap"
+                        title={isMarathi ? 'खरेदीदाराशी थेट भाव घासाघीस करा' : 'Negotiate price with buyer'}
+                      >
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        <span>{isMarathi ? 'भाव घासाघीस' : 'Negotiate'}</span>
+                      </button>
+                    )}
+
                     <button
                       type="button"
                       onClick={() => onSelectOption(pick.option.id)}
-                      className="flex-1 py-1.5 px-2.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-medium transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="flex-1 py-1.5 px-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-medium transition-colors flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
                       title="Explain the 8 Farmer Inquiries breakdown"
                     >
                       <HelpCircle className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>8 Questions</span>
+                      <span>{isMarathi ? '८ तपशील' : '8 Questions'}</span>
                     </button>
 
                     <button
                       type="button"
                       onClick={() => onOpenRoute(pick.option)}
-                      className="py-1.5 px-2.5 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-medium transition-colors flex items-center gap-1.5 cursor-pointer"
+                      className="py-1.5 px-2 rounded-lg bg-slate-700 hover:bg-slate-600 text-slate-200 text-xs font-medium transition-colors flex items-center justify-center gap-1 cursor-pointer whitespace-nowrap"
                       title="Calculate Google Maps driving route & freight"
                     >
                       <Navigation className="w-3.5 h-3.5 text-emerald-400" />
-                      <span>Route</span>
+                      <span>{isMarathi ? 'मार्ग' : 'Route'}</span>
                     </button>
                   </div>
                 </div>
@@ -982,6 +1075,114 @@ export const DecisionAssistantPanel: React.FC<DecisionAssistantPanelProps> = ({
           </div>
         )}
       </div>
+
+      {/* AI Weather Advisory Simple Explanation Modal */}
+      {showAiAdvisoryModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/80 backdrop-blur-xs overflow-y-auto animate-in fade-in duration-200">
+          <div className="bg-slate-900 border border-emerald-500/40 text-white rounded-3xl p-5 sm:p-6 max-w-lg w-full shadow-2xl relative">
+            <div className="flex items-center justify-between pb-3 border-b border-slate-700/80 mb-4">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">
+                  <Sparkles className="w-5 h-5 text-amber-300" />
+                </div>
+                <div>
+                  <h3 className="font-bold text-base text-white">
+                    {isMarathi ? 'हवामान व वाहतूक सुरक्षा AI सल्ला' : 'AI Transit Weather Explanation'}
+                  </h3>
+                  <p className="text-[11px] text-slate-400">
+                    {lot.crop} ({lot.variety}) • {lot.district}
+                  </p>
+                </div>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setShowAiAdvisoryModal(false)}
+                className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 transition-colors cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+
+            {aiAdvisoryLoading ? (
+              <div className="py-8 flex flex-col items-center justify-center gap-3 text-center">
+                <div className="w-8 h-8 border-3 border-emerald-500 border-t-transparent rounded-full animate-spin" />
+                <p className="text-xs text-slate-300 font-medium">
+                  {isMarathi
+                    ? 'AI द्वारे सोप्या भाषेत माहिती तयार केली जात आहे...'
+                    : 'AI generating simple farmer-friendly explanation...'}
+                </p>
+              </div>
+            ) : aiAdvisoryResult ? (
+              <div className="space-y-4 text-xs">
+                {/* Simple summary banner */}
+                <div className="p-3.5 rounded-2xl bg-emerald-950/60 border border-emerald-500/40 text-emerald-100 flex items-start justify-between gap-3">
+                  <p className="leading-relaxed text-xs">
+                    {aiAdvisoryResult.simpleExplanation}
+                  </p>
+                  <div className="shrink-0 text-center bg-emerald-900/80 px-2.5 py-1.5 rounded-xl border border-emerald-500/50">
+                    <span className="text-[9px] uppercase font-bold text-emerald-300 block">
+                      {isMarathi ? 'सुरक्षितता' : 'Safety'}
+                    </span>
+                    <span className="text-sm font-bold text-emerald-200">
+                      {aiAdvisoryResult.safetyScore}/100
+                    </span>
+                  </div>
+                </div>
+
+                {/* Key points in simple bullets */}
+                <div className="space-y-2">
+                  <span className="font-bold text-slate-300 text-[11px] uppercase tracking-wider block">
+                    {isMarathi ? '📌 शेतकऱ्यांसाठी ३ महत्त्वाचे मुद्दे:' : '📌 3 Key Practical Points:'}
+                  </span>
+                  <div className="space-y-2">
+                    {aiAdvisoryResult.keyPoints.map((pt, idx) => (
+                      <div
+                        key={idx}
+                        className="flex items-start gap-2.5 p-2.5 rounded-xl bg-slate-800/80 border border-slate-700/80 text-slate-200"
+                      >
+                        <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0 mt-0.5" />
+                        <span className="leading-relaxed text-[11px]">{pt}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Clear actionable recommendation */}
+                <div className="p-3 rounded-xl bg-amber-950/40 border border-amber-500/40 text-amber-200 flex items-start gap-2">
+                  <Zap className="w-4 h-4 text-amber-400 shrink-0 mt-0.5" />
+                  <div className="leading-snug">
+                    <span className="font-bold text-amber-300 block text-xs">
+                      {isMarathi ? 'सल्ला / कृती:' : 'Recommended Action:'}
+                    </span>
+                    <span className="text-[11px] mt-0.5 block">{aiAdvisoryResult.recommendedAction}</span>
+                  </div>
+                </div>
+
+                <div className="pt-2 flex justify-end">
+                  <button
+                    type="button"
+                    onClick={() => setShowAiAdvisoryModal(false)}
+                    className="px-5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white font-bold text-xs shadow-md transition-colors cursor-pointer"
+                  >
+                    {isMarathi ? 'समजले (Close)' : 'Got It (Close)'}
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </div>
+        </div>
+      )}
+
+      {/* Buyer Negotiation Live Modal */}
+      {negotiatingOption && (
+        <BuyerNegotiationModal
+          isOpen={Boolean(negotiatingOption)}
+          onClose={() => setNegotiatingOption(null)}
+          lot={lot}
+          option={negotiatingOption}
+        />
+      )}
     </div>
   );
 };

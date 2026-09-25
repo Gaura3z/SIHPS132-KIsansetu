@@ -31,7 +31,7 @@ import {
   INITIAL_TRANSPORT_BOOKINGS,
   WAREHOUSE_STORAGE_FACILITIES,
 } from './server/data/seedData.js';
-import { processFarmerQueryWithGemini } from './server/services/geminiService.js';
+import { processFarmerQueryWithGemini, explainTransitWeatherAdvisory } from './server/services/geminiService.js';
 import { calculateHaversineDistanceKm, findFarmerMatches } from './server/services/matchingService.js';
 import {
   calculateTransparentTransport,
@@ -52,6 +52,7 @@ import {
   StorageBookingRequest,
   TransportBookingRequest,
   TransportDriverOption,
+  UserProfile,
   UserRole,
 } from './src/types.js';
 
@@ -60,6 +61,8 @@ import {
   seedInitialDataIfEmpty,
   getUsers,
   getUserById,
+  registerUser,
+  loginUser,
   getProduceLots,
   getProduceLotById,
   createProduceLot,
@@ -152,6 +155,30 @@ async function startServer() {
     const newUser = DEMO_USERS[key] || DEMO_USERS['farmer'];
     activeUser = { ...newUser, role };
     res.json({ success: true, user: activeUser });
+  });
+
+  app.post('/api/auth/register', async (req, res) => {
+    try {
+      const profile = req.body as Partial<UserProfile>;
+      const registered = await registerUser(profile);
+      activeUser = registered;
+      res.status(201).json({ success: true, user: registered });
+    } catch (err: any) {
+      console.error('[API /api/auth/register error]', err);
+      res.status(500).json({ error: 'Failed to register user', details: err.message });
+    }
+  });
+
+  app.post('/api/auth/login', async (req, res) => {
+    try {
+      const { phoneOrEmail, role } = req.body;
+      const loggedIn = await loginUser(phoneOrEmail, role);
+      activeUser = loggedIn;
+      res.json({ success: true, user: loggedIn });
+    } catch (err: any) {
+      console.error('[API /api/auth/login error]', err);
+      res.status(500).json({ error: 'Failed to log in', details: err.message });
+    }
   });
 
   app.get(['/api/auth/me', '/api/users/profile'], (req, res) => {
@@ -272,7 +299,7 @@ async function startServer() {
   app.get('/api/matches/buyer/:demandId', async (req, res) => {
     try {
       const demandsList = await getBuyerDemands();
-      const demand = demandsList.find((d) => d.id === req.params.demandId);
+      const demand = demandsList.find((d: any) => d.id === req.params.demandId);
       if (!demand) return res.status(404).json({ error: 'Buyer demand not found' });
 
       const allLots = await getProduceLots();
@@ -949,7 +976,7 @@ async function startServer() {
   });
 
   // ==========================================
-  // 13. FARMER ASSISTANT (/api/assistant)
+  // 13. FARMER ASSISTANT & AI ADVISORY (/api/assistant, /api/ai/*)
   // ==========================================
   app.post('/api/assistant/parse', async (req, res) => {
     try {
@@ -962,6 +989,87 @@ async function startServer() {
       res.json(extraction);
     } catch (err: any) {
       res.status(500).json({ error: 'Farmer Assistant processing error', details: err.message });
+    }
+  });
+
+  app.post('/api/ai/explain-weather-advisory', async (req, res) => {
+    try {
+      const { crop, district, condition, temperatureC, precipitationRiskPct, advisoryText, language } = req.body;
+      const explanation = await explainTransitWeatherAdvisory({
+        crop: crop || 'Produce Lot',
+        district: district || 'Nashik',
+        condition: condition || 'Partly Cloudy',
+        temperatureC: Number(temperatureC || 28),
+        precipitationRiskPct: Number(precipitationRiskPct || 12),
+        advisoryText: advisoryText || '',
+        language: language === 'en' ? 'en' : 'mr',
+      });
+      res.json(explanation);
+    } catch (err: any) {
+      console.error('[API /api/ai/explain-weather-advisory error]', err);
+      res.status(500).json({ error: 'Failed to explain weather advisory', details: err.message });
+    }
+  });
+
+  app.post('/api/negotiation/respond', async (req, res) => {
+    try {
+      const {
+        buyerName,
+        buyerOrg,
+        crop,
+        variety,
+        quantityQuintals,
+        initialOfferedPrice,
+        farmerCounterPrice,
+        farmerMessage,
+        language = 'mr',
+      } = req.body;
+
+      const basePrice = Number(initialOfferedPrice || 4800);
+      const counterPrice = Number(farmerCounterPrice || basePrice + 50);
+      const diff = counterPrice - basePrice;
+      const pctDiff = (diff / basePrice) * 100;
+      const isMarathi = language === 'mr';
+
+      let buyerStatus: 'ACCEPTED' | 'COUNTERED' | 'REJECTED' = 'COUNTERED';
+      let buyerCounterPrice = basePrice;
+      let replyMessage = '';
+
+      if (pctDiff <= 2.5) {
+        // Small difference (up to ~₹120) -> Buyer accepts!
+        buyerStatus = 'ACCEPTED';
+        buyerCounterPrice = counterPrice;
+        replyMessage = isMarathi
+          ? `नमस्कार! आम्ही तुमचा ${counterPrice} रु/क्विंटल भाव मान्य करतो. तुमच्या ${crop}ची प्रत आणि ओलावा पाहता हा वाजवी दर आहे. चला त्वरित सौदा पक्का करूया!`
+          : `Hello! We accept your counter-offer of ₹${counterPrice}/Qtl. Considering the Grade A quality of your ${crop}, this is a fair rate. Let us lock the deal!`;
+      } else if (pctDiff <= 6.0) {
+        // Moderate difference -> Buyer meets halfway!
+        buyerStatus = 'COUNTERED';
+        buyerCounterPrice = Math.round(basePrice + diff * 0.6);
+        replyMessage = isMarathi
+          ? `आम्हाला तुमचा माल नक्की घ्यायचा आहे. परंतु वाहतूक व प्रक्रिया खर्च पाहता आम्ही जास्तीत जास्त ₹${buyerCounterPrice}/क्विंटल देऊ शकतो. हा दर तुम्हाला मान्य आहे का?`
+          : `We are keen to procure your lot. Factoring transport and processing overheads, our best revised offer is ₹${buyerCounterPrice}/Qtl. Would this be acceptable?`;
+      } else {
+        // High difference -> Buyer explains market cap
+        buyerStatus = 'COUNTERED';
+        buyerCounterPrice = Math.round(basePrice + 50);
+        replyMessage = isMarathi
+          ? `सध्या बाजार समितीमध्ये कमाल घाऊक दर ₹${basePrice + 70} सुरू आहे. आम्ही जास्तीत जास्त ₹${buyerCounterPrice}/क्विंटल पर्यंत वाढवू शकतो (सोबत १००% बँक एस्क्रो हमी).`
+          : `Current terminal market cap is around ₹${basePrice + 70}. With guaranteed 100% bank escrow, our best achievable counter is ₹${buyerCounterPrice}/Qtl.`;
+      }
+
+      res.json({
+        buyerName: buyerName || 'Verified Institutional Buyer',
+        buyerOrg: buyerOrg || 'Agri Procurement Ltd',
+        status: buyerStatus,
+        buyerCounterPrice,
+        replyMessage,
+        dealReady: buyerStatus === 'ACCEPTED',
+        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+      });
+    } catch (err: any) {
+      console.error('[API /api/negotiation/respond error]', err);
+      res.status(500).json({ error: 'Negotiation failed', details: err.message });
     }
   });
 

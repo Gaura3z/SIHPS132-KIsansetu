@@ -43,19 +43,51 @@ import { DecisionAssistantPanel } from '../recommendations/DecisionAssistantPane
 
 interface CategoryFilter {
   id: RecommendationCategory;
-  label: string;
-  description: string;
+  label: { en: string; mr: string };
+  description: { en: string; mr: string };
 }
 
 const CATEGORY_FILTERS: CategoryFilter[] = [
-  { id: 'ALL', label: 'All Ranked Options', description: 'Complete evaluation of all eligible channels' },
-  { id: 'HIGHEST_NET', label: 'Highest Net Realisation', description: 'Options giving top in-pocket bank payout' },
-  { id: 'BEST_BUYER', label: 'Best Verified Buyers', description: 'Institutional buyers with 100% Escrow funding' },
-  { id: 'LOWEST_FREIGHT', label: 'Lowest Transport Cost', description: 'Zero-freight or subsidized short-haul options' },
-  { id: 'STRONG_DEMAND', label: 'Strong Buyer Demand', description: 'High-volume absorption with immediate intake' },
-  { id: 'CLOSEST', label: 'Closest Options (<35 km)', description: 'Nearby collection points minimizing transit risk' },
-  { id: 'IMMEDIATE', label: 'Immediate Sale', description: 'Same-day or next-day liquidation' },
-  { id: 'STORAGE_WAIT', label: 'Store & Wait (Optimal Window)', description: 'Scientific warehousing capturing seasonal price recovery' },
+  {
+    id: 'ALL',
+    label: { en: 'All Ranked Options', mr: 'सर्व उपलब्ध पर्याय' },
+    description: { en: 'Complete evaluation of all eligible channels', mr: 'सर्व विक्री मार्गांचे एकत्रित मूल्यमापन' },
+  },
+  {
+    id: 'HIGHEST_NET',
+    label: { en: 'Highest Net Realisation', mr: 'सर्वाधिक निव्वळ नफा (जास्त पैसे)' },
+    description: { en: 'Options giving top in-pocket bank payout', mr: 'सर्व खर्च वजा जाता सर्वाधिक बँक खात्यात पैसे' },
+  },
+  {
+    id: 'BEST_BUYER',
+    label: { en: 'Best Verified Buyers', mr: 'खात्रीशीर नोंदणीकृत खरेदीदार' },
+    description: { en: 'Institutional buyers with 100% Escrow funding', mr: '१००% बँक एस्क्रो हमी असलेले मोठे खरेदीदार' },
+  },
+  {
+    id: 'LOWEST_FREIGHT',
+    label: { en: 'Lowest Transport Cost', mr: 'कमीत कमी वाहतूक खर्च' },
+    description: { en: 'Zero-freight or subsidized short-haul options', mr: 'शून्य वाहतूक भाडे किंवा जवळचे पर्याय' },
+  },
+  {
+    id: 'STRONG_DEMAND',
+    label: { en: 'Strong Buyer Demand', mr: 'मोठी खरेदी मागणी' },
+    description: { en: 'High-volume absorption with immediate intake', mr: 'एकाच वेळी संपूर्ण माल घेणारे खरेदीदार' },
+  },
+  {
+    id: 'CLOSEST',
+    label: { en: 'Closest Options (<35 km)', mr: 'जवळचे पर्याय (<३५ किमी)' },
+    description: { en: 'Nearby collection points minimizing transit risk', mr: 'कमी अंतर व तातडीचे वजन' },
+  },
+  {
+    id: 'IMMEDIATE',
+    label: { en: 'Immediate Sale', mr: 'आजच तातडीची विक्री' },
+    description: { en: 'Same-day or next-day liquidation', mr: '२४ तासांत विक्री व पेमेंट' },
+  },
+  {
+    id: 'STORAGE_WAIT',
+    label: { en: 'Store & Wait (Optimal Window)', mr: 'गोदाम साठवणूक (भाववाढ होईपर्यंत)' },
+    description: { en: 'Scientific warehousing capturing seasonal price recovery', mr: 'हंगामी भाववाढीसाठी वैज्ञानिक वखार साठवणूक' },
+  },
 ];
 
 export const NetRealisationMatrix: React.FC = () => {
@@ -197,68 +229,55 @@ export const NetRealisationMatrix: React.FC = () => {
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300 pb-12">
-      {/* Header & Produce Lot Selector */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-200">
-        <div>
-          <div className="flex items-center gap-2 mb-0.5">
-            <h1 className="text-xl sm:text-2xl font-bold font-serif text-slate-900 tracking-tight">
-              True Take-Home Bank Payout
-            </h1>
-            <Badge variant="emerald" size="sm">
-              In-Pocket Realisation
-            </Badge>
-          </div>
-          <p className="text-xs text-slate-500">
-            Ranked by actual money credited to your bank account after subtracting transport freight, cess & handling.
-          </p>
-        </div>
-
-        {/* Compact Lot Switcher */}
-        {lots.length > 0 && (
-          <div className="flex items-center gap-2 bg-white px-3 py-1.5 rounded-xl border border-slate-200 shadow-2xs">
-            <span className="text-xs font-semibold text-slate-500">Switch Lot:</span>
-            <select
-              value={selectedLotId}
-              onChange={(e) => handleLotChange(e.target.value)}
-              className="bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1 text-xs font-bold text-slate-800 focus:ring-2 focus:ring-emerald-600/30 cursor-pointer"
-            >
-              {lots.map((l) => (
-                <option key={l.id} value={l.id}>
-                  {l.crop} ({l.variety}) • {l.quantityQuintals} Qtl • {l.grade}
-                </option>
-              ))}
-            </select>
-          </div>
-        )}
-      </div>
-
-      {/* Minimal Active Lot Strip (Clean, Mobile-Friendly, Zero Heavy Text) */}
-      <div className="bg-slate-900 text-white rounded-xl p-3.5 sm:p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-lg bg-emerald-500/20 border border-emerald-500/40 text-emerald-400 flex items-center justify-center shrink-0">
-            <Scale className="w-5 h-5" />
-          </div>
-          <div className="min-w-0">
-            <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-emerald-400">
-                Active Lot
-              </span>
-              <span className="text-xs text-slate-400">•</span>
-              <span className="text-xs font-bold text-white">
-                {selectedLot?.quantityQuintals || 50} Quintals {selectedLot?.crop} ({selectedLot?.variety})
-              </span>
+      {/* Header & Unified Prominent Lot Selector */}
+      <div className="bg-gradient-to-r from-emerald-900 via-slate-900 to-slate-900 text-white rounded-2xl p-4 sm:p-5 shadow-md border border-emerald-500/30">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+          {/* Active Lot Overview */}
+          <div className="flex items-start sm:items-center gap-3.5">
+            <div className="w-12 h-12 rounded-2xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-400 flex items-center justify-center shrink-0 shadow-inner">
+              <Scale className="w-6 h-6 text-emerald-300" />
             </div>
-            <p className="text-[11px] text-slate-300 truncate mt-0.5">
-              {selectedLot?.village}, {selectedLot?.district} • Grade {selectedLot?.grade} • Backend calculates real in-pocket earnings
-            </p>
+            <div>
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="px-2 py-0.5 rounded-md bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[10px] font-bold uppercase tracking-wider">
+                  {language === 'mr' ? 'निवडलेला शेतीमाल' : 'Active Produce Lot'}
+                </span>
+                <span className="text-xs text-slate-400">•</span>
+                <span className="text-xs text-emerald-300/90 font-medium">
+                  {selectedLot?.village ? `${selectedLot.village}, ` : ''}{selectedLot?.district}
+                </span>
+              </div>
+              <h2 className="text-lg sm:text-xl font-bold text-white tracking-tight mt-0.5">
+                🌾 {selectedLot?.crop} ({selectedLot?.variety}) • {selectedLot?.quantityQuintals || 50} {language === 'mr' ? 'क्विंटल' : 'Qtl'}
+              </h2>
+              <p className="text-xs text-slate-300 mt-0.5">
+                {language === 'mr'
+                  ? `प्रत: ${selectedLot?.grade || 'A'} • वाहतूक भाडे व सर्व कपाती वजा करून खिशात राहणाऱ्या नफ्याची थेट पडताळणी`
+                  : `Grade ${selectedLot?.grade || 'A'} • Live comparison of net earnings after all transport freight & cess deductions`}
+              </p>
+            </div>
           </div>
-        </div>
 
-        <div className="flex items-center gap-2 shrink-0 self-start sm:self-auto">
-          <span className="px-2.5 py-1 rounded-md bg-emerald-950/80 border border-emerald-500/30 text-emerald-300 text-[11px] font-semibold flex items-center gap-1.5">
-            <ShieldCheck className="w-3.5 h-3.5 text-emerald-400" />
-            <span>Zero Hidden Deductions</span>
-          </span>
+          {/* Prominent Lot Switching Control */}
+          {lots.length > 0 && (
+            <div className="flex items-center gap-2.5 bg-slate-800/90 border border-emerald-500/40 p-2 sm:p-2.5 rounded-xl self-start lg:self-auto shrink-0 shadow-inner">
+              <label htmlFor="lot-switcher" className="text-xs font-bold text-emerald-300 whitespace-nowrap pl-1">
+                {language === 'mr' ? '🔄 माल बदला:' : '🔄 Switch Lot:'}
+              </label>
+              <select
+                id="lot-switcher"
+                value={selectedLotId}
+                onChange={(e) => handleLotChange(e.target.value)}
+                className="bg-slate-900 border border-slate-700 hover:border-emerald-400 focus:border-emerald-500 rounded-lg px-3 py-1.5 text-xs font-bold text-white focus:ring-2 focus:ring-emerald-500 cursor-pointer transition-all"
+              >
+                {lots.map((l) => (
+                  <option key={l.id} value={l.id} className="bg-slate-900 text-white">
+                    {l.crop} ({l.variety}) • {l.quantityQuintals} {language === 'mr' ? 'क्विंटल' : 'Qtl'} • प्रत {l.grade}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
         </div>
       </div>
 
@@ -279,11 +298,13 @@ export const NetRealisationMatrix: React.FC = () => {
           <div className="flex items-center gap-2">
             <SlidersHorizontal className="w-4 h-4 text-slate-600" />
             <span className="text-xs font-bold uppercase tracking-wider text-slate-700">
-              Multi-Dimensional Strategy Filters
+              {language === 'mr' ? 'सर्व विक्री पर्याय (नफ्यानुसार वर्गवारी)' : 'All Selling Options (Ranked by Profit)'}
             </span>
           </div>
           <span className="text-xs text-slate-500 font-medium">
-            Showing {filteredOptions.length} of {options.length} eligible options
+            {language === 'mr'
+              ? `${options.length} पैकी ${filteredOptions.length} पर्याय उपलब्ध`
+              : `Showing ${filteredOptions.length} of ${options.length} eligible options`}
           </span>
         </div>
 
@@ -293,6 +314,8 @@ export const NetRealisationMatrix: React.FC = () => {
               (o) => cat.id === 'ALL' || o.categoryTags?.includes(cat.id)
             ).length;
             const isSelected = activeCategory === cat.id;
+            const labelText = cat.label[language === 'mr' ? 'mr' : 'en'] || cat.label.en;
+            const descText = cat.description[language === 'mr' ? 'mr' : 'en'] || cat.description.en;
 
             return (
               <button
@@ -301,14 +324,14 @@ export const NetRealisationMatrix: React.FC = () => {
                   setActiveCategory(cat.id);
                   setShowAllOptions(false);
                 }}
-                className={`whitespace-nowrap px-3.5 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 ${
+                className={`whitespace-nowrap px-3.5 py-2 rounded-xl text-xs font-semibold transition-all flex items-center gap-2 cursor-pointer ${
                   isSelected
                     ? 'bg-emerald-700 text-white shadow-xs font-bold'
                     : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 hover:border-slate-300'
                 }`}
-                title={cat.description}
+                title={descText}
               >
-                <span>{cat.label}</span>
+                <span>{labelText}</span>
                 <span
                   className={`px-1.5 py-0.5 rounded-full text-[10px] font-bold ${
                     isSelected ? 'bg-emerald-800 text-emerald-100' : 'bg-slate-100 text-slate-600'
@@ -366,7 +389,9 @@ export const NetRealisationMatrix: React.FC = () => {
             No Eligible Selling Options Found for this Filter
           </h3>
           <p className="text-xs text-slate-500 max-w-md mx-auto">
-            Based on available Agmarknet mandi feeds, buyer requisitions, and warehouse capacities for {selectedLot?.crop}, no active options matched the "{CATEGORY_FILTERS.find((c) => c.id === activeCategory)?.label}" criteria.
+            {language === 'mr'
+              ? `${selectedLot?.crop} साठी सध्याच्या कृषी बाजारभाव, खरेदीदार मागणी व साठवणूक क्षमतेनुसार "${CATEGORY_FILTERS.find((c) => c.id === activeCategory)?.label.mr}" या प्रकारात कोणताही पर्याय आढळला नाही.`
+              : `Based on available Agmarknet mandi feeds, buyer requisitions, and warehouse capacities for ${selectedLot?.crop}, no active options matched the "${CATEGORY_FILTERS.find((c) => c.id === activeCategory)?.label.en}" criteria.`}
           </p>
           <button
             onClick={() => setActiveCategory('ALL')}

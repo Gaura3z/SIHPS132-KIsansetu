@@ -79,18 +79,6 @@ export const Sidebar: React.FC = () => {
       badge: { en: 'Dispatch', mr: 'थेट' },
     },
     {
-      id: 'market-comparison',
-      label: { en: 'Mandi Arbitrage (Phase 5)', mr: 'बाजारभाव तुलना (फेज ५)' },
-      icon: Scale,
-      badge: { en: 'Net Rank', mr: 'नफा क्रम' },
-    },
-    {
-      id: 'data-audit',
-      label: { en: 'Data Reality & Ledger', mr: 'डेटा वास्तव व लेजर' },
-      icon: ShieldCheck,
-      badge: { en: 'Postgres', mr: 'डीबी' },
-    },
-    {
       id: 'deal-history',
       label: { en: 'Deal History & Audit Log', mr: 'सौद्यांचा इतिहास व नोंदी' },
       icon: History,

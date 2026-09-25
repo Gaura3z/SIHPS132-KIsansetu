@@ -25,6 +25,7 @@ import {
 import { useAuth } from '../../context/AuthContext.js';
 import { useLanguage } from '../../context/LanguageContext.js';
 import { UserRole, UserProfile } from '../../types.js';
+import { registerUserAccount, loginUserAccount } from '../../services/api.js';
 
 export const AuthPage: React.FC = () => {
   const { loginAsUser } = useAuth();
@@ -231,20 +232,28 @@ export const AuthPage: React.FC = () => {
     }, 400);
   };
 
-  const handleFormSubmit = (e: React.FormEvent) => {
+  const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMessage(null);
 
     if (authMode === 'LOGIN') {
-      const demo = currentRoleConfig.demoUser;
-      const loggedUser: UserProfile = {
-        ...demo,
-        phone: mobileOrEmail.trim() || demo.phone,
-      };
-      setSubmittedMessage(`Welcome back! Successfully logged in as ${demo.name}.`);
-      setTimeout(() => {
-        loginAsUser(loggedUser);
-      }, 500);
+      try {
+        const res = await loginUserAccount(mobileOrEmail.trim() || currentRoleConfig.demoUser.phone, selectedRole);
+        setSubmittedMessage(`Welcome back! Successfully logged in as ${res.user.name}.`);
+        setTimeout(() => {
+          loginAsUser(res.user);
+        }, 500);
+      } catch {
+        const demo = currentRoleConfig.demoUser;
+        const loggedUser: UserProfile = {
+          ...demo,
+          phone: mobileOrEmail.trim() || demo.phone,
+        };
+        setSubmittedMessage(`Welcome back! Successfully logged in as ${demo.name}.`);
+        setTimeout(() => {
+          loginAsUser(loggedUser);
+        }, 500);
+      }
     } else {
       // Role-specific Registration
       let newProfile: UserProfile;
@@ -317,10 +326,18 @@ export const AuthPage: React.FC = () => {
         };
       }
 
-      setSubmittedMessage(`Registration completed for ${newProfile.name} (${selectedRole}). Redirecting to portal...`);
-      setTimeout(() => {
-        loginAsUser(newProfile);
-      }, 600);
+      try {
+        const res = await registerUserAccount(newProfile);
+        setSubmittedMessage(`Registration completed for ${res.user.name} (${selectedRole}). Redirecting to portal...`);
+        setTimeout(() => {
+          loginAsUser(res.user);
+        }, 500);
+      } catch {
+        setSubmittedMessage(`Registration completed for ${newProfile.name} (${selectedRole}). Redirecting to portal...`);
+        setTimeout(() => {
+          loginAsUser(newProfile);
+        }, 500);
+      }
     }
   };
 

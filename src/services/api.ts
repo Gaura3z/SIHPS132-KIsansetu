@@ -533,3 +533,87 @@ export async function updateTransportBookingStatus(
   return res.json();
 }
 
+export async function registerUserAccount(profile: Partial<UserProfile>): Promise<{ success: boolean; user: UserProfile }> {
+  const res = await fetch('/api/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(profile),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Registration failed');
+  }
+  return res.json();
+}
+
+export async function loginUserAccount(phoneOrEmail: string, role?: UserRole): Promise<{ success: boolean; user: UserProfile }> {
+  const res = await fetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phoneOrEmail, role }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Login failed');
+  }
+  return res.json();
+}
+
+export async function explainWeatherAdvisory(params: {
+  crop: string;
+  district: string;
+  condition: string;
+  temperatureC: number;
+  precipitationRiskPct: number;
+  advisoryText: string;
+  language?: 'mr' | 'en';
+}): Promise<{
+  simpleExplanation: string;
+  safetyScore: number;
+  keyPoints: string[];
+  recommendedAction: string;
+}> {
+  const res = await fetch('/api/ai/explain-weather-advisory', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to explain weather advisory');
+  }
+  return res.json();
+}
+
+export async function sendNegotiationMessage(params: {
+  buyerName: string;
+  buyerOrg: string;
+  crop: string;
+  variety?: string;
+  quantityQuintals: number;
+  initialOfferedPrice: number;
+  farmerCounterPrice: number;
+  farmerMessage?: string;
+  language?: 'mr' | 'en';
+}): Promise<{
+  buyerName: string;
+  buyerOrg: string;
+  status: 'ACCEPTED' | 'COUNTERED' | 'REJECTED';
+  buyerCounterPrice: number;
+  replyMessage: string;
+  dealReady: boolean;
+  timestamp: string;
+}> {
+  const res = await fetch('/api/negotiation/respond', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(params),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Negotiation failed');
+  }
+  return res.json();
+}
+
+

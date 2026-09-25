@@ -83,6 +83,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       localStorage.setItem('kisansetu_authenticated', 'true');
       localStorage.setItem('kisansetu_user_role', profile.role);
+      localStorage.setItem('kisansetu_user', JSON.stringify(profile));
     } catch {}
     if (profile.district) {
       setCurrentDistrict(profile.district);
@@ -96,6 +97,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setIsAuthenticated(false);
     try {
       localStorage.removeItem('kisansetu_authenticated');
+      localStorage.removeItem('kisansetu_user');
+      localStorage.removeItem('kisansetu_user_role');
     } catch {}
   };
 
@@ -106,7 +109,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const wData = await fetchWeather(newDistrict);
       setWeather(wData);
       if (user) {
-        setUser({ ...user, district: newDistrict });
+        const updated = { ...user, district: newDistrict };
+        setUser(updated);
+        try {
+          localStorage.setItem('kisansetu_user', JSON.stringify(updated));
+        } catch {}
       }
     } catch (err) {
       console.warn(`Weather fetch failed for ${newDistrict}:`, err);
@@ -115,17 +122,33 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const refreshUser = async () => {
     try {
-      const data = await fetchCurrentUser();
-      setUser(data.user);
-      setRole(data.user.role);
-      const userDistrict = data.user.district || 'Nashik';
-      setCurrentDistrict(userDistrict);
-      // Fetch real weather for user's district
+      // First check local storage for registered user profile
+      let savedUser: UserProfile | null = null;
       try {
-        const wData = await fetchWeather(userDistrict);
-        setWeather(wData);
-      } catch (err) {
-        console.warn('Weather fetch failed:', err);
+        const raw = localStorage.getItem('kisansetu_user');
+        if (raw) savedUser = JSON.parse(raw);
+      } catch {}
+
+      if (savedUser) {
+        setUser(savedUser);
+        setRole(savedUser.role);
+        setIsAuthenticated(true);
+        const dist = savedUser.district || 'Nashik';
+        setCurrentDistrict(dist);
+        try {
+          const w = await fetchWeather(dist);
+          setWeather(w);
+        } catch {}
+      } else {
+        const data = await fetchCurrentUser();
+        setUser(data.user);
+        setRole(data.user.role);
+        const userDistrict = data.user.district || 'Nashik';
+        setCurrentDistrict(userDistrict);
+        try {
+          const wData = await fetchWeather(userDistrict);
+          setWeather(wData);
+        } catch {}
       }
     } catch (err) {
       console.error('Failed to load user:', err);

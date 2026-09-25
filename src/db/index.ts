@@ -6,7 +6,13 @@ declare global {
   var _postgresPool: Pool | undefined;
 }
 
-export const createPool = () => {
+export const isDbConfigured = Boolean(process.env.SQL_HOST);
+
+export const createPool = (): Pool | null => {
+  if (!isDbConfigured) {
+    return null;
+  }
+
   if (!global._postgresPool) {
     global._postgresPool = new Pool({
       host: process.env.SQL_HOST,
@@ -25,4 +31,17 @@ export const createPool = () => {
 };
 
 export const pool = createPool();
-export const db = drizzle(pool, { schema });
+
+// If PostgreSQL is not configured, create a mock drizzle proxy
+let dbInstance: any;
+if (pool) {
+  try {
+    dbInstance = drizzle(pool, { schema });
+  } catch (err) {
+    console.warn('[AI Studio] PostgreSQL not connected — falling back to mock:', err);
+    dbInstance = null;
+  }
+}
+
+export const db = dbInstance;
+

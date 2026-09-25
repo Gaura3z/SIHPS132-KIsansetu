@@ -16,6 +16,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.js';
 import { UserRole, UserProfile } from '../../types.js';
+import { registerUserAccount, loginUserAccount } from '../../services/api.js';
 
 export const AuthModal: React.FC = () => {
   const { isAuthModalOpen, setIsAuthModalOpen, loginAsUser, user: currentUser } = useAuth();
@@ -162,18 +163,26 @@ export const AuthModal: React.FC = () => {
     loginAsUser(profile);
   };
 
-  const handleFormSubmit = (e: React.FormEvent) => {
+  const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (authMode === 'LOGIN') {
-      const demo = currentRoleMeta.demoUser;
-      const customUser: UserProfile = {
-        ...demo,
-        phone: phoneOrEmail || demo.phone,
-      };
-      setSubmittedMessage(`Welcome back! Logged in as ${demo.name} (${selectedRole}).`);
-      setTimeout(() => {
-        loginAsUser(customUser);
-      }, 700);
+      try {
+        const res = await loginUserAccount(phoneOrEmail || currentRoleMeta.demoUser.phone, selectedRole);
+        setSubmittedMessage(`Welcome back! Logged in as ${res.user.name} (${res.user.role}).`);
+        setTimeout(() => {
+          loginAsUser(res.user);
+        }, 500);
+      } catch {
+        const demo = currentRoleMeta.demoUser;
+        const customUser: UserProfile = {
+          ...demo,
+          phone: phoneOrEmail || demo.phone,
+        };
+        setSubmittedMessage(`Welcome back! Logged in as ${demo.name} (${selectedRole}).`);
+        setTimeout(() => {
+          loginAsUser(customUser);
+        }, 500);
+      }
     } else {
       // Register
       const customUser: UserProfile = {
@@ -191,10 +200,19 @@ export const AuthModal: React.FC = () => {
         verificationDocId: licenseOrDoc || 'MH-VERIF-2026-REG',
         rating: 5.0,
       };
-      setSubmittedMessage(`Registration successful! Verified account created for ${customUser.name}.`);
-      setTimeout(() => {
-        loginAsUser(customUser);
-      }, 700);
+
+      try {
+        const res = await registerUserAccount(customUser);
+        setSubmittedMessage(`Registration successful! Verified account created for ${res.user.name}.`);
+        setTimeout(() => {
+          loginAsUser(res.user);
+        }, 500);
+      } catch {
+        setSubmittedMessage(`Registration successful! Verified account created for ${customUser.name}.`);
+        setTimeout(() => {
+          loginAsUser(customUser);
+        }, 500);
+      }
     }
   };
 

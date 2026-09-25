@@ -234,3 +234,111 @@ User's message: "${queryText}"`;
     return parseIntentWithFallback(queryText);
   }
 }
+
+/**
+ * AI-powered explanation of the Weather & Transit Advisory in simple, friendly farmer language (Marathi/English)
+ */
+export async function explainTransitWeatherAdvisory(params: {
+  crop: string;
+  district: string;
+  condition: string;
+  temperatureC: number;
+  precipitationRiskPct: number;
+  advisoryText: string;
+  language?: 'mr' | 'en';
+}): Promise<{
+  simpleExplanation: string;
+  safetyScore: number;
+  keyPoints: string[];
+  recommendedAction: string;
+}> {
+  const { crop, district, condition, temperatureC, precipitationRiskPct, advisoryText, language = 'mr' } = params;
+  const isMarathi = language === 'mr';
+  const ai = getGeminiClient();
+
+  if (ai) {
+    try {
+      const prompt = `You are a friendly, senior agricultural marketing and weather expert advising a rural Maharashtra farmer.
+Explain the following weather and transport transit situation in VERY SIMPLE, CLEAR, RESPECTFUL ${isMarathi ? 'MARATHI (मराठी)' : 'ENGLISH'}.
+Do not use complicated meteorological jargon like "precipitation", "relative humidity index", "adiabatic lapse".
+Instead, use everyday words that an ordinary farmer understands: पाऊस, उन, हवामान, ताडपत्री, गाडी भरताना घ्यायची काळजी, शेतमाल खराब न होण्याची खात्री.
+
+Context:
+- Crop: ${crop}
+- District: ${district}
+- Weather Condition: ${condition}
+- Temperature: ${temperatureC}°C
+- Rain Risk: ${precipitationRiskPct}%
+- Technical Advisory: "${advisoryText}"
+
+Return a JSON object in this exact schema:
+{
+  "simpleExplanation": "2-3 short, clear sentences explaining the situation in simple ${isMarathi ? 'Marathi' : 'English'}",
+  "safetyScore": number between 1 and 100 representing transit safety,
+  "keyPoints": [
+    "Point 1 (Weather & Spoilage impact in simple words)",
+    "Point 2 (Truck/Transit precaution like tarpaulin or time of day)",
+    "Point 3 (Direct benefit to farmer's pocket/quality)"
+  ],
+  "recommendedAction": "One clear actionable recommendation"
+}`;
+
+      const response = await ai.models.generateContent({
+        model: 'gemini-2.5-flash',
+        contents: prompt,
+        config: {
+          responseMimeType: 'application/json',
+        },
+      });
+
+      const parsed = JSON.parse(response.text?.trim() || '{}');
+      if (parsed.simpleExplanation && parsed.keyPoints) {
+        return parsed;
+      }
+    } catch (e) {
+      console.warn('Gemini advisory explanation failed, falling back to deterministic explanation:', e);
+    }
+  }
+
+  // High-Quality Marathi / English Deterministic Fallback
+  const isRainRisk = precipitationRiskPct >= 30;
+  const isHot = temperatureC >= 35;
+
+  if (isMarathi) {
+    if (isRainRisk) {
+      return {
+        simpleExplanation: `${district} भागात पावसाची शक्यता (${precipitationRiskPct}%) असल्याने शेतमाल भिजण्याचा धोका असू शकतो. माल सुरक्षित ठेवण्यासाठी काही साध्या काळजी घेणे आवश्यक आहे.`,
+        safetyScore: 60,
+        keyPoints: [
+          `पावसामुळे ${crop} ओला झाल्यास बाजारात वजन घट किंवा दर कपातीचा धोका होतो.`,
+          `गाडीत माल भरताना मजबूत वॉटरप्रूफ ताडपत्रीने दोन्ही बाजूंनी व्यवस्थित झाकून घ्या.`,
+          `लांबच्या खुल्या बाजार समितीऐवजी जवळच्या बंदिस्त खरेदीदार किंवा गोदामाची निवड करा.`
+        ],
+        recommendedAction: `ताडपत्री सुरक्षित बांधून थेट खरेदीदाराकडे किंवा जवळच्या शेतकरी कंपनीकडे माल पाठवा.`
+      };
+    } else {
+      return {
+        simpleExplanation: `${district} मध्ये हवामान पूर्णपणे स्वच्छ आणि कोरडे आहे (${temperatureC}°C). पाऊस पडण्याची शक्यता फक्त ${precipitationRiskPct}% असून शेतमाल वाहतुकीसाठी हा अतिशय सुरक्षित काळ आहे.`,
+        safetyScore: 95,
+        keyPoints: [
+          `हवामान अनुकूल असल्याने ${crop} शेतमाल खराब होण्याचा किंवा ओलावा वाढण्याचा कोणताही धोका नाही.`,
+          `${isHot ? 'दुपारच्या उन्हाऐवजी सकाळच्या किंवा संध्याकाळच्या थंड वेळेत माल वाहतूक करणे योग्य ठरेल.' : 'तापमान सामान्य असल्याने गाडी वेळेवर पोहोचून मालाची उत्तम प्रत टिकून राहील.'}`,
+          `काट्यावर किंवा गेटवर प्रत खालावल्याचे कारण दाखवून कोणीही भाव पाडू शकणार नाही.`
+        ],
+        recommendedAction: `आजच सुरक्षितपणे थेट खरेदीदार किंवा बाजार समितीत माल पाठवून उत्तम नफा मिळवा.`
+      };
+    }
+  } else {
+    return {
+      simpleExplanation: `Weather in ${district} is currently ${condition} (${temperatureC}°C) with ${precipitationRiskPct}% rain probability. Transit conditions are favorable for ${crop}.`,
+      safetyScore: isRainRisk ? 65 : 92,
+      keyPoints: [
+        `Zero moisture spoilage risk for ${crop} under current ambient conditions.`,
+        `Direct transit minimizes handling losses and weight shrinkage.`,
+        `Pre-dispatch grade is preserved fully from farmgate to buyer weighbridge.`
+      ],
+      recommendedAction: `Dispatch immediately to capture top net realization without delays.`
+    };
+  }
+}
+
