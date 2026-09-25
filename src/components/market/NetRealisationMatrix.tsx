@@ -93,6 +93,7 @@ const CATEGORY_FILTERS: CategoryFilter[] = [
 export const NetRealisationMatrix: React.FC = () => {
   const {
     setActiveTab,
+    user,
     role,
     setSelectedTargetWarehouseId,
     setSelectedTargetBuyerId,
@@ -113,7 +114,7 @@ export const NetRealisationMatrix: React.FC = () => {
   useEffect(() => {
     async function loadLots() {
       try {
-        const lotList = await fetchProduceLots('user-farmer-1');
+        const lotList = await fetchProduceLots(user?.id || 'user-farmer-1');
         setLots(lotList);
         if (lotList.length > 0) {
           const firstLotId = lotList[0].id;
@@ -127,7 +128,7 @@ export const NetRealisationMatrix: React.FC = () => {
       }
     }
     loadLots();
-  }, []);
+  }, [user?.id]);
 
   const loadRecs = async (lotId: string) => {
     setLoading(true);

@@ -1,11 +1,9 @@
-import dotenv from 'dotenv';
-dotenv.config();
+import 'dotenv/config';
 
 import express from 'express';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
-import { createServer as createViteServer } from 'vite';
 
 import {
   MAHARASHTRA_MANDI_DATA,
@@ -39,6 +37,8 @@ import {
 } from './server/services/recommendationService.js';
 import { calculateTransportRoute } from './server/services/transportService.js';
 import { getDistrictWeather } from './server/services/weatherService.js';
+import { getLocalDataFilePath } from './server/services/localStore.js';
+import { issueSessionToken, verifySessionToken } from './server/services/authService.js';
 import {
   ACTIVE_MSWC_SYNC_METADATA,
   getMswcWarehouseFacilities,
@@ -63,6 +63,7 @@ import {
   getUserById,
   registerUser,
   loginUser,
+  updateUserProfile,
   getProduceLots,
   getProduceLotById,
   createProduceLot,
@@ -71,6 +72,7 @@ import {
   createBuyerDemand,
   getOffers,
   createOffer,
+  rejectOffer,
   acceptOfferWithAtomicAllocation,
   getDeals,
   getDealById,
@@ -81,6 +83,9 @@ import {
   getStorageRequests,
   createStorageRequest,
   getTransactionRecords,
+  getAggregationBatches,
+  createAggregationBatch,
+  resetDemoData,
 } from './server/services/dbService.js';
 
 const currentFilename = typeof __filename !== 'undefined'
@@ -89,6 +94,7 @@ const currentFilename = typeof __filename !== 'undefined'
 const currentDirname = typeof __dirname !== 'undefined'
   ? __dirname
   : (currentFilename ? path.dirname(currentFilename) : process.cwd());
+const hasPostgres = Boolean(process.env.SQL_HOST || process.env.DATABASE_URL || process.env.POSTGRES_URL);
 
 // Known APMC Market Coordinates in Maharashtra for Market Comparison
 const APMC_COORDINATES: Record<string, { lat: number; lng: number }> = {
@@ -108,7 +114,7 @@ const APMC_COORDINATES: Record<string, { lat: number; lng: number }> = {
   'Nagpur (Kalamna) APMC': { lat: 21.1764, lng: 79.1412 },
 };
 
-async function startServer() {
+export async function createApp() {
   const app = express();
   const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
@@ -123,9 +129,12 @@ async function startServer() {
   }
 
   app.get('/api/health', (req, res) => {
+    const databaseMode = hasPostgres ? 'PostgreSQL' : 'Local durable file store';
     res.json({
       status: 'ok',
-      database: 'Cloud SQL PostgreSQL Active',
+      database: databaseMode,
+      localDataFile: hasPostgres ? undefined : getLocalDataFilePath(),
+      firebase: 'Optional',
       agmarknetApi: getGovMandiApiStatus(),
       timestamp: new Date().toISOString(),
     });
@@ -133,6 +142,37 @@ async function startServer() {
 
   // Active Session User state
   let activeUser = DEMO_USERS['farmer'];
+
+  const getRequestUser = (req: express.Request): UserProfile =>
+    (req as express.Request & { kisanUser?: UserProfile }).kisanUser || activeUser;
+  const hasAuthenticatedUser = (req: express.Request) => Boolean((req as express.Request & { kisanUser?: UserProfile }).kisanUser);
+  const requireRoles = (req: express.Request, res: express.Response, roles: UserRole[]) => {
+    const user = (req as express.Request & { kisanUser?: UserProfile }).kisanUser;
+    if (!user) {
+      res.status(401).json({ error: 'A signed-in session is required.' });
+      return false;
+    }
+    if (!roles.includes(user.role)) {
+      res.status(403).json({ error: `This action is restricted to: ${roles.join(', ')}.` });
+      return false;
+    }
+    return true;
+  };
+
+  app.use(async (req, _res, next) => {
+    const authorization = req.header('Authorization');
+    const bearer = authorization?.startsWith('Bearer ') ? authorization.slice(7) : undefined;
+    const requestedUserId = verifySessionToken(bearer) || req.header('X-KisanSetu-User-Id');
+    if (requestedUserId) {
+      try {
+        const requestedUser = await getUserById(requestedUserId);
+        if (requestedUser) (req as express.Request & { kisanUser?: UserProfile }).kisanUser = requestedUser;
+      } catch {
+        // Keep the current session user when the local profile cannot be read.
+      }
+    }
+    next();
+  });
 
   // ==========================================
   // 1. AUTHENTICATION & USERS (/api/users/*)
@@ -154,7 +194,7 @@ async function startServer() {
     const key = role.toLowerCase();
     const newUser = DEMO_USERS[key] || DEMO_USERS['farmer'];
     activeUser = { ...newUser, role };
-    res.json({ success: true, user: activeUser });
+    res.json({ success: true, user: activeUser, sessionToken: issueSessionToken(activeUser.id) });
   });
 
   app.post('/api/auth/register', async (req, res) => {
@@ -162,35 +202,36 @@ async function startServer() {
       const profile = req.body as Partial<UserProfile>;
       const registered = await registerUser(profile);
       activeUser = registered;
-      res.status(201).json({ success: true, user: registered });
+      res.status(201).json({ success: true, user: registered, sessionToken: issueSessionToken(registered.id) });
     } catch (err: any) {
       console.error('[API /api/auth/register error]', err);
-      res.status(500).json({ error: 'Failed to register user', details: err.message });
+      res.status(err.message?.includes('PIN') ? 400 : 500).json({ error: 'Failed to register user', details: err.message });
     }
   });
 
   app.post('/api/auth/login', async (req, res) => {
     try {
-      const { phoneOrEmail, role } = req.body;
-      const loggedIn = await loginUser(phoneOrEmail, role);
+      const { phoneOrEmail, role, securityPin } = req.body;
+      const loggedIn = await loginUser(phoneOrEmail, role, securityPin);
       activeUser = loggedIn;
-      res.json({ success: true, user: loggedIn });
+      res.json({ success: true, user: loggedIn, sessionToken: issueSessionToken(loggedIn.id) });
     } catch (err: any) {
       console.error('[API /api/auth/login error]', err);
-      res.status(500).json({ error: 'Failed to log in', details: err.message });
+      res.status(err.message?.includes('PIN') || err.message?.includes('account') ? 401 : 500).json({ error: 'Failed to log in', details: err.message });
     }
   });
 
   app.get(['/api/auth/me', '/api/users/profile'], (req, res) => {
     res.json({
-      user: activeUser,
+      user: getRequestUser(req),
       roles: ['FARMER', 'FPO', 'BUYER', 'LOGISTICS', 'ADMIN'],
     });
   });
 
   app.patch(['/api/auth/profile', '/api/users/profile'], (req, res) => {
-    activeUser = { ...activeUser, ...req.body };
-    res.json({ user: activeUser });
+    updateUserProfile(getRequestUser(req).id, req.body)
+      .then((user) => res.json({ user }))
+      .catch((err: any) => res.status(400).json({ error: err.message }));
   });
 
   // ==========================================
@@ -223,12 +264,13 @@ async function startServer() {
 
   app.post('/api/lots', async (req, res) => {
     try {
+      if (!requireRoles(req, res, ['FARMER'])) return;
       const data = req.body as Partial<ProduceLot>;
       if (!data.crop || !data.quantityQuintals || !data.expectedPricePerQtl) {
         return res.status(400).json({ error: 'Crop, quantity, and expected price are required' });
       }
 
-      const newLot = await createProduceLot(data, activeUser);
+      const newLot = await createProduceLot(data, getRequestUser(req));
       res.status(201).json(newLot);
     } catch (err: any) {
       console.error('[API /api/lots POST error]', err.message);
@@ -238,6 +280,7 @@ async function startServer() {
 
   app.delete('/api/lots/:id', async (req, res) => {
     try {
+      if (!requireRoles(req, res, ['FARMER', 'ADMIN'])) return;
       const success = await deleteProduceLot(req.params.id);
       if (!success) {
         return res.status(404).json({ error: 'Produce lot not found' });
@@ -267,7 +310,8 @@ async function startServer() {
 
   app.post('/api/demands', async (req, res) => {
     try {
-      const newDemand = await createBuyerDemand(req.body, activeUser);
+      if (!requireRoles(req, res, ['BUYER', 'FPO'])) return;
+      const newDemand = await createBuyerDemand(req.body, getRequestUser(req));
       res.status(201).json(newDemand);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -341,10 +385,40 @@ async function startServer() {
 
   app.post('/api/offers', async (req, res) => {
     try {
-      const newOffer = await createOffer(req.body, activeUser);
+      if (!requireRoles(req, res, ['FARMER', 'BUYER', 'FPO'])) return;
+      const newOffer = await createOffer(req.body, getRequestUser(req));
       res.status(201).json(newOffer);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.get('/api/aggregation/batches', async (req, res) => {
+    try {
+      const requestedFpoId = req.query.fpoId ? String(req.query.fpoId) : undefined;
+      res.json(await getAggregationBatches(requestedFpoId));
+    } catch (err: any) {
+      res.status(500).json({ error: err.message || 'Failed to load aggregation batches' });
+    }
+  });
+
+  app.post('/api/aggregation/batches', async (req, res) => {
+    try {
+      if (!requireRoles(req, res, ['FPO', 'ADMIN'])) return;
+      const batch = await createAggregationBatch(req.body?.lotIds || [], getRequestUser(req));
+      res.status(201).json(batch);
+    } catch (err: any) {
+      res.status(400).json({ error: err.message || 'Failed to create aggregation batch' });
+    }
+  });
+
+  app.patch('/api/offers/:id/reject', async (req, res) => {
+    try {
+      if (!requireRoles(req, res, ['FARMER', 'BUYER', 'FPO'])) return;
+      const rejected = await rejectOffer(req.params.id);
+      res.json(rejected);
+    } catch (err: any) {
+      res.status(409).json({ error: err.message });
     }
   });
 
@@ -355,10 +429,11 @@ async function startServer() {
    */
   app.patch('/api/offers/:id/accept', async (req, res) => {
     try {
+      if (!requireRoles(req, res, ['FARMER', 'BUYER', 'FPO'])) return;
       const result = await acceptOfferWithAtomicAllocation(
         req.params.id,
-        activeUser.name,
-        activeUser.role
+        getRequestUser(req).name,
+        getRequestUser(req).role
       );
       res.json(result);
     } catch (err: any) {
@@ -400,6 +475,7 @@ async function startServer() {
 
   app.patch('/api/deals/:id/transition', async (req, res) => {
     try {
+      if (!hasAuthenticatedUser(req)) return res.status(401).json({ error: 'A signed-in session is required.' });
       const { nextState } = req.body;
       if (!nextState) return res.status(400).json({ error: 'nextState is required' });
 
@@ -407,7 +483,7 @@ async function startServer() {
         req.params.id,
         nextState,
         req.body,
-        activeUser
+        getRequestUser(req)
       );
       res.json(updated);
     } catch (err: any) {
@@ -442,8 +518,116 @@ async function startServer() {
 
   app.post('/api/grievances', async (req, res) => {
     try {
-      const newGrievance = await createGrievance(req.body, activeUser);
+      if (!hasAuthenticatedUser(req)) return res.status(401).json({ error: 'A signed-in session is required.' });
+      const newGrievance = await createGrievance(req.body, getRequestUser(req));
       res.status(201).json(newGrievance);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/deals/:id/receive', async (req, res) => {
+    try {
+      if (!requireRoles(req, res, ['BUYER'])) return;
+      const receipt = req.body?.weighbridgeReceipt;
+      if (!receipt?.slipNumber || !receipt?.weighbridgeName || !receipt?.netWeightKg || !receipt?.verifiedBy) {
+        return res.status(400).json({ error: 'Slip number, weighbridge, net weight, and receiving officer are required.' });
+      }
+      const deal = await getDealById(req.params.id);
+      if (!deal) return res.status(404).json({ error: 'Deal not found' });
+      if (deal.buyerId !== getRequestUser(req).id) {
+        return res.status(403).json({ error: 'Only the deal buyer can record destination receipt.' });
+      }
+      const updated = await transitionDealLifecycle(
+        deal.id,
+        'DELIVERED',
+        { notes: `Buyer receiving yard recorded slip ${receipt.slipNumber}. Net weight: ${receipt.netWeightKg} kg.`, weighbridgeReceipt: receipt },
+        getRequestUser(req)
+      );
+      res.json(updated);
+    } catch (err: any) {
+      res.status(400).json({ error: err.message || 'Could not record destination receipt' });
+    }
+  });
+
+  app.post('/api/deals/:id/contract-signature', async (req, res) => {
+    try {
+      if (!hasAuthenticatedUser(req)) return res.status(401).json({ error: 'A signed-in session is required.' });
+      const actor = getRequestUser(req);
+      const deal = await getDealById(req.params.id);
+      if (!deal) return res.status(404).json({ error: 'Deal not found' });
+      if (actor.role !== 'FARMER' && actor.role !== 'BUYER') return res.status(403).json({ error: 'Only the farmer and buyer sign the commercial contract.' });
+      if (actor.role === 'FARMER' && actor.id !== deal.farmerId) return res.status(403).json({ error: 'Only the deal farmer can sign.' });
+      if (actor.role === 'BUYER' && actor.id !== deal.buyerId) return res.status(403).json({ error: 'Only the deal buyer can sign.' });
+      const ownSignature = actor.role === 'FARMER' ? req.body?.farmerSignature : req.body?.buyerSignature;
+      if (!ownSignature?.signed) return res.status(400).json({ error: 'A signed contract confirmation is required.' });
+      const merged = {
+        farmerSignature: actor.role === 'FARMER' ? ownSignature : deal.farmerSignature,
+        buyerSignature: actor.role === 'BUYER' ? ownSignature : deal.buyerSignature,
+      };
+      const complete = !!merged.farmerSignature?.signed && !!merged.buyerSignature?.signed;
+      const updated = await transitionDealLifecycle(
+        deal.id,
+        complete ? 'DEAL_CONFIRMED' : 'VERIFICATION_PASSED',
+        { ...merged, notes: complete ? 'Farmer and buyer confirmed the commercial contract terms.' : `${actor.name} recorded their commercial contract signature.` },
+        actor
+      );
+      res.json(updated);
+    } catch (err: any) {
+      res.status(400).json({ error: err.message || 'Could not record contract signature' });
+    }
+  });
+
+  app.post('/api/deals/:id/payment-initiate', async (req, res) => {
+    try {
+      if (!requireRoles(req, res, ['BUYER'])) return;
+      const actor = getRequestUser(req);
+      const deal = await getDealById(req.params.id);
+      if (!deal) return res.status(404).json({ error: 'Deal not found' });
+      if (deal.buyerId !== actor.id) return res.status(403).json({ error: 'Only the deal buyer can initiate payment.' });
+      const paymentInitiated = { approved: true, approvedAt: new Date().toISOString(), actorName: actor.name, bankReference: req.body?.bankReference || undefined, notes: 'Normal bank payment initiated by buyer.' };
+      const updated = await transitionDealLifecycle(deal.id, 'PAYMENT_INITIATED', { notes: 'Buyer initiated normal bank payment after receiving the produce.', settlementApproval: { ...(deal.settlementApproval || {}), paymentInitiated } }, actor);
+      res.json(updated);
+    } catch (err: any) { res.status(400).json({ error: err.message || 'Could not record payment initiation' }); }
+  });
+
+  app.post('/api/deals/:id/payment-receive', async (req, res) => {
+    try {
+      if (!requireRoles(req, res, ['FARMER'])) return;
+      const actor = getRequestUser(req);
+      const deal = await getDealById(req.params.id);
+      if (!deal) return res.status(404).json({ error: 'Deal not found' });
+      if (deal.farmerId !== actor.id) return res.status(403).json({ error: 'Only the deal farmer can confirm payment receipt.' });
+      if (!deal.settlementApproval?.paymentInitiated?.approved) return res.status(400).json({ error: 'Buyer payment must be initiated first.' });
+      const paymentReceived = { approved: true, approvedAt: new Date().toISOString(), actorName: actor.name, bankAccountRef: req.body?.bankAccountRef || undefined, notes: 'Farmer confirmed receipt through normal bank process.' };
+      const updated = await transitionDealLifecycle(deal.id, 'COMPLETED', { notes: 'Farmer confirmed normal bank payment receipt. Deal completed.', settlementApproval: { ...(deal.settlementApproval || {}), paymentReceived } }, actor);
+      res.json(updated);
+    } catch (err: any) { res.status(400).json({ error: err.message || 'Could not record payment receipt' }); }
+  });
+
+  app.post('/api/deals/:id/grievance', async (req, res) => {
+    try {
+      if (!hasAuthenticatedUser(req)) return res.status(401).json({ error: 'A signed-in session is required.' });
+      const deal = await getDealById(req.params.id);
+      if (!deal) return res.status(404).json({ error: 'Deal not found' });
+
+      await createGrievance({
+        dealId: deal.id,
+        dealNumber: deal.dealNumber,
+        title: req.body.reason || `Dispute for deal ${deal.dealNumber}`,
+        description: req.body.description || 'Dispute submitted by a transaction participant.',
+        commodity: deal.crop,
+        quantityQuintals: deal.agreedQuantityQuintals,
+        disputedAmount: deal.totalDealAmount,
+      }, getRequestUser(req));
+
+      const updated = await transitionDealLifecycle(
+        deal.id,
+        'DISPUTED',
+        { notes: `Formal grievance filed: ${req.body.reason || 'Transaction dispute'}`, cancelDeal: false },
+        getRequestUser(req)
+      );
+      res.status(201).json(updated);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
@@ -455,6 +639,15 @@ async function startServer() {
       res.json(resolved);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
+    }
+  });
+
+  app.post('/api/demo/reset', async (req, res) => {
+    try {
+      if (!requireRoles(req, res, ['ADMIN'])) return;
+      res.json({ success: true, message: 'Demo presentation data reset.', summary: resetDemoData() });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message || 'Could not reset demo data' });
     }
   });
 
@@ -471,8 +664,12 @@ async function startServer() {
       );
       res.json({
         totalRecords: records.length,
-        auditLedgerSource: 'Cloud SQL PostgreSQL (Immutable transaction_records table)',
-        protection: 'Atomic row-locking quantity allocation (Zero Overselling Verified)',
+        auditLedgerSource: hasPostgres
+          ? 'PostgreSQL transaction_records table'
+          : 'Local durable transaction ledger',
+        protection: hasPostgres
+          ? 'Atomic row-locking quantity allocation'
+          : 'Single-process atomic allocation with durable ledger',
         records,
       });
     } catch (err: any) {
@@ -565,8 +762,8 @@ async function startServer() {
       });
 
       const farmerOrigin = {
-        lat: originLat ? parseFloat(String(originLat)) : activeUser.coordinates.lat,
-        lng: originLng ? parseFloat(String(originLng)) : activeUser.coordinates.lng,
+        lat: originLat ? parseFloat(String(originLat)) : getRequestUser(req).coordinates.lat,
+        lng: originLng ? parseFloat(String(originLng)) : getRequestUser(req).coordinates.lng,
       };
 
       const comparison = mandiRecords.map((mandi) => {
@@ -754,9 +951,9 @@ async function startServer() {
         id: bookingId,
         dealId,
         lotId,
-        farmerId: activeUser.id,
-        farmerName: activeUser.name,
-        farmerPhone: activeUser.phone,
+        farmerId: getRequestUser(req).id,
+        farmerName: getRequestUser(req).name,
+        farmerPhone: getRequestUser(req).phone,
         pickupLocation,
         deliveryLocation,
         commodity,
@@ -775,7 +972,7 @@ async function startServer() {
       };
 
       activeTransportBookings.unshift(newBooking);
-      console.log(`[Transport API] Created booking ${bookingId} for farmer ${activeUser.name}`);
+      console.log(`[Transport API] Created booking ${bookingId} for farmer ${getRequestUser(req).name}`);
       res.status(201).json(newBooking);
     } catch (err: any) {
       console.error('[Transport API] Booking creation error:', err);
@@ -859,6 +1056,7 @@ async function startServer() {
 
   app.post('/api/storage/requests', async (req, res) => {
     try {
+      if (!requireRoles(req, res, ['FARMER', 'FPO'])) return;
       const {
         warehouseId,
         crop,
@@ -878,9 +1076,18 @@ async function startServer() {
         return res.status(400).json({ error: 'Valid quantity in quintals is required' });
       }
 
-      if (quantityQuintals > warehouse.availableCapacityQuintals) {
+      const existingStorageRequests = await getStorageRequests();
+      const reservedCapacity = existingStorageRequests
+        .filter((request) =>
+          request.warehouseId === warehouse.id &&
+          !['REJECTED', 'CANCELLED', 'COMPLETED'].includes(request.status)
+        )
+        .reduce((sum, request) => sum + Number(request.quantityQuintals || 0), 0);
+      const remainingCapacity = Math.max(0, warehouse.availableCapacityQuintals - reservedCapacity);
+
+      if (quantityQuintals > remainingCapacity) {
         return res.status(400).json({
-          error: `Requested quantity (${quantityQuintals} Qtl) exceeds latest available vacant capacity (${warehouse.availableCapacityQuintals} Qtl) at ${warehouse.name}`,
+          error: `Requested quantity (${quantityQuintals} Qtl) exceeds remaining available capacity (${remainingCapacity} Qtl) at ${warehouse.name}`,
         });
       }
 
@@ -900,9 +1107,9 @@ async function startServer() {
         warehouseName: warehouse.name,
         warehouseType: warehouse.type,
         district: warehouse.district,
-        farmerId: activeUser.id,
-        farmerName: farmerName || activeUser.name,
-        farmerPhone: farmerPhone || activeUser.phone,
+        farmerId: getRequestUser(req).id,
+        farmerName: farmerName || getRequestUser(req).name,
+        farmerPhone: farmerPhone || getRequestUser(req).phone,
         crop: crop || 'Onion (Red Gavran)',
         quantityQuintals: Number(quantityQuintals),
         depositDate: depositDate || new Date().toISOString().split('T')[0],
@@ -970,7 +1177,7 @@ async function startServer() {
   // Contextual risk signal; never claims AI predicts spoilage
   // ==========================================
   app.get('/api/weather', async (req, res) => {
-    const district = String(req.query.district || activeUser.district || 'Nashik');
+    const district = String(req.query.district || getRequestUser(req).district || 'Nashik');
     const weather = await getDistrictWeather(district);
     res.json(weather);
   });
@@ -1084,10 +1291,12 @@ async function startServer() {
       res.json({
         status: 'HEALTHY',
         database: {
-          engine: 'Cloud SQL PostgreSQL',
-          region: 'asia-southeast1',
-          status: 'CONNECTED',
-          zeroOversellingProtection: 'ACTIVE (FOR UPDATE Row Locking)',
+          engine: hasPostgres ? 'PostgreSQL' : 'Local durable file store',
+          region: hasPostgres ? 'configured PostgreSQL host' : 'local machine',
+          status: hasPostgres ? 'CONFIGURED' : 'ACTIVE',
+          zeroOversellingProtection: hasPostgres
+            ? 'ACTIVE (FOR UPDATE Row Locking)'
+            : 'ACTIVE (single-process local allocation guard)',
         },
         agmarknetSync: {
           lastSyncTimestamp: '2026-09-19T18:30:00+05:30',
@@ -1096,11 +1305,11 @@ async function startServer() {
           dataFreshnessNote: 'Latest available government mandi observations (DMI / MSAMB)',
         },
         googleServices: {
-          routesApi: process.env.GOOGLE_MAPS_API_KEY ? 'OPERATIONAL' : 'OPERATIONAL_WITH_DEMO_KEY',
+          routesApi: process.env.GOOGLE_MAPS_API_KEY ? 'CONFIGURED' : 'FALLBACK_CORRIDOR_ACTIVE',
           weatherApi: 'OPERATIONAL',
           geminiAssistant: process.env.GEMINI_API_KEY ? 'OPERATIONAL' : 'FALLBACK_REGEX_ACTIVE',
         },
-        activeEscrowTransactions: allDeals.filter((d) => d.payment.status === 'ESCROW_FUNDED').length,
+        paymentConfirmedTransactions: allDeals.filter((d) => d.payment.status === 'PAYMENT_CONFIRMED').length,
         pendingVerifications: allLots.filter((l) => l.status === 'MATCHED' || l.status === 'IN_DEAL').length,
         systemUptimeHours: 342,
       });
@@ -1171,7 +1380,7 @@ async function startServer() {
   }
 
   app.get('/api/maps/config', (req, res) => {
-    const apiKey = process.env.GOOGLE_MAPS_API_KEY || 'AIzaSyD2d5lwLaiK6H4SccAw3V0eTnHUpq_Ygkw';
+    const apiKey = process.env.GOOGLE_MAPS_API_KEY || '';
     res.json({
       apiKey,
       mapId: 'DEMO_MAP_ID',
@@ -1185,7 +1394,7 @@ async function startServer() {
       return res.status(400).json({ error: 'Valid origin and destination coordinates required' });
     }
 
-    const apiKey = process.env.GOOGLE_MAPS_API_KEY || 'AIzaSyD2d5lwLaiK6H4SccAw3V0eTnHUpq_Ygkw';
+    const apiKey = process.env.GOOGLE_MAPS_API_KEY || '';
 
     try {
       const response = await fetch('https://routes.googleapis.com/directions/v2:computeRoutes', {
@@ -1252,7 +1461,7 @@ async function startServer() {
     if (isNaN(lat) || isNaN(lng)) {
       return res.status(400).json({ error: 'Valid lat and lng query params required' });
     }
-    const apiKey = process.env.GOOGLE_MAPS_API_KEY || 'AIzaSyD2d5lwLaiK6H4SccAw3V0eTnHUpq_Ygkw';
+    const apiKey = process.env.GOOGLE_MAPS_API_KEY || '';
     try {
       const response = await fetch(
         `https://maps.googleapis.com/maps/api/geocode/json?latlng=${lat},${lng}&key=${apiKey}`
@@ -1273,7 +1482,9 @@ async function startServer() {
   const distPath = path.join(process.cwd(), 'dist');
   const hasBuiltDist = fs.existsSync(path.join(distPath, 'index.html'));
 
-  if (process.env.NODE_ENV === 'production' && hasBuiltDist) {
+  if (process.env.VERCEL === '1') {
+    // Vercel serves the Vite output through its CDN. The Express function only handles /api.
+  } else if (process.env.NODE_ENV === 'production' && hasBuiltDist) {
     app.use(express.static(distPath));
     app.get('*', (req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
@@ -1285,6 +1496,9 @@ async function startServer() {
     });
   } else {
     try {
+      // Keep Vite out of the Vercel function's eager dependency graph. Its
+      // native Rolldown binding is only needed by the local dev server.
+      const { createServer: createViteServer } = await import('vite');
       const vite = await createViteServer({
         server: { middlewareMode: true },
         appType: 'spa',
@@ -1301,16 +1515,20 @@ async function startServer() {
     }
   }
 
-  app.listen(PORT, '0.0.0.0', () => {
-    console.log(`KisanSetu full-stack server running on http://0.0.0.0:${PORT}`);
-    fetchLiveGovMandiData(false)
-      .then((records) => {
-        console.log(`[GovMandi] Initialized with ${records.length} live Maharashtra mandi observations`);
-      })
-      .catch((err) => {
-        console.warn('[GovMandi] Background sync warning:', err.message);
-      });
-  });
+  return app;
 }
 
-startServer();
+if (process.env.VERCEL !== '1') {
+  createApp().then((app) => {
+    const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
+    app.listen(PORT, '0.0.0.0', () => {
+      console.log(`KisanSetu full-stack server running on http://0.0.0.0:${PORT}`);
+      fetchLiveGovMandiData(false)
+        .then((records) => console.log(`[GovMandi] Initialized with ${records.length} live Maharashtra mandi observations`))
+        .catch((err) => console.warn('[GovMandi] Background sync warning:', err.message));
+    });
+  }).catch((err) => {
+    console.error('KisanSetu server failed to start:', err);
+    process.exitCode = 1;
+  });
+}

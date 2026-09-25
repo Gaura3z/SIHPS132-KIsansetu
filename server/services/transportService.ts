@@ -13,7 +13,7 @@ export async function calculateTransportRoute(
   vehicleType: VehicleType = 'PICKUP'
 ): Promise<TransportRouteCalculation> {
   const vehicle = CONFIGURED_VEHICLES.find((v) => v.type === vehicleType) || CONFIGURED_VEHICLES[1];
-  const apiKey = process.env.GOOGLE_MAPS_API_KEY || 'AIzaSyD2d5lwLaiK6H4SccAw3V0eTnHUpq_Ygkw';
+  const apiKey = process.env.GOOGLE_MAPS_API_KEY || '';
 
   let distanceKm = 0;
   let durationMinutes = 0;

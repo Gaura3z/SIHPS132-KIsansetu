@@ -17,7 +17,8 @@ import { TransactionDeal } from '../../types.js';
 interface MutualDealConfirmationModalProps {
   deal: TransactionDeal;
   onClose: () => void;
-  onConfirmDeal: (farmerSignature: any, buyerSignature: any) => Promise<void>;
+  onConfirmDeal: (farmerSignature?: any, buyerSignature?: any) => Promise<void>;
+  role?: 'FARMER' | 'BUYER';
   language?: string;
 }
 
@@ -26,21 +27,21 @@ export const MutualDealConfirmationModal: React.FC<MutualDealConfirmationModalPr
   onClose,
   onConfirmDeal,
   language = 'en',
+  role,
 }) => {
   // Pre-seed state based on existing signatures if any
   const [farmerSigned, setFarmerSigned] = useState<boolean>(deal.farmerSignature?.signed || false);
   const [farmerSignerName, setFarmerSignerName] = useState<string>(deal.farmerSignature?.signerName || deal.farmerName);
 
-  const [buyerFunded, setBuyerFunded] = useState<boolean>(deal.buyerSignature?.escrowFunded || false);
+  const [buyerFunded, setBuyerFunded] = useState<boolean>(deal.buyerSignature?.paymentTermsConfirmed || deal.buyerSignature?.signed || false);
   const [buyerSignerName, setBuyerSignerName] = useState<string>(deal.buyerSignature?.signerName || 'Vikram Singhania (Head of Procurement)');
-  const [escrowRef] = useState<string>(deal.payment?.escrowAccountRef || `ICICI-ESCROW-${Math.floor(100000 + Math.random() * 900000)}`);
 
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
-  const bothApproved = farmerSigned && buyerFunded;
+  const canSubmit = role === 'FARMER' ? !deal.farmerSignature?.signed && farmerSigned : role === 'BUYER' ? !deal.buyerSignature?.signed && buyerFunded : farmerSigned && buyerFunded;
 
   const handleExecuteLock = async () => {
-    if (!bothApproved) return;
+    if (!canSubmit) return;
     setIsSubmitting(true);
     try {
       const farmerSig = {
@@ -52,11 +53,10 @@ export const MutualDealConfirmationModal: React.FC<MutualDealConfirmationModalPr
         signed: true,
         timestamp: new Date().toISOString(),
         signerName: buyerSignerName,
-        escrowFunded: true,
-        escrowRef,
+      paymentTermsConfirmed: true,
         amount: deal.totalDealAmount,
       };
-      await onConfirmDeal(farmerSig, buyerSig);
+      await onConfirmDeal(role === 'BUYER' ? undefined : farmerSig, role === 'FARMER' ? undefined : buyerSig);
       onClose();
     } catch (err) {
       console.error('Failed to confirm deal:', err);
@@ -112,7 +112,7 @@ export const MutualDealConfirmationModal: React.FC<MutualDealConfirmationModalPr
               </span>
             </div>
             <div className="text-right">
-              <span className="text-[10px] text-slate-400 font-bold uppercase block">100% Escrow Value</span>
+                <span className="text-[10px] text-slate-400 font-bold uppercase block">Agreed bank payment value</span>
               <span className="text-base font-bold text-emerald-700">₹{deal.totalDealAmount.toLocaleString()}</span>
               <span className="text-[10px] text-slate-500 block">@ ₹{deal.agreedPricePerQtl}/Qtl</span>
             </div>
@@ -174,15 +174,15 @@ export const MutualDealConfirmationModal: React.FC<MutualDealConfirmationModalPr
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-bold text-slate-900 flex items-center gap-1.5 uppercase tracking-wider">
                   <Building2 className="w-4 h-4 text-blue-600" />
-                  Side 2: Buyer & Escrow (खरेदीदार)
+                  Side 2: Buyer payment terms (खरेदीदार)
                 </span>
                 {buyerFunded ? (
                   <span className="px-2 py-0.5 rounded-full bg-blue-200 text-blue-900 text-[10px] font-bold flex items-center gap-1">
-                    <CheckCircle2 className="w-3 h-3" /> Escrow Locked
+                    <CheckCircle2 className="w-3 h-3" /> Terms Confirmed
                   </span>
                 ) : (
                   <span className="px-2 py-0.5 rounded-full bg-amber-100 text-amber-800 text-[10px] font-bold">
-                    Pending Escrow Lock
+                    Pending Buyer Confirmation
                   </span>
                 )}
               </div>
@@ -200,7 +200,7 @@ export const MutualDealConfirmationModal: React.FC<MutualDealConfirmationModalPr
                 </div>
 
                 <div className="p-2 rounded-xl bg-white/80 border border-slate-200 text-[11px] text-slate-600">
-                  Locks 100% funds (<strong>₹{deal.totalDealAmount.toLocaleString()}</strong>) in ICICI Escrow A/c <span className="font-mono text-[10px] font-bold text-blue-700">{escrowRef}</span>.
+                  Buyer confirms the agreed amount (<strong>₹{deal.totalDealAmount.toLocaleString()}</strong>) will be paid through the normal bank process after the destination receipt.
                 </div>
 
                 <button
@@ -213,7 +213,7 @@ export const MutualDealConfirmationModal: React.FC<MutualDealConfirmationModalPr
                   }`}
                 >
                   <CreditCard className="w-3.5 h-3.5" />
-                  <span>{buyerFunded ? 'Revoke Escrow Lock' : 'Lock Escrow & Sign as Buyer'}</span>
+                  <span>{buyerFunded ? 'Edit Buyer Confirmation' : 'Confirm Payment Terms'}</span>
                 </button>
               </div>
             </div>
@@ -224,7 +224,7 @@ export const MutualDealConfirmationModal: React.FC<MutualDealConfirmationModalPr
             <AlertCircle className="w-4 h-4 text-amber-600 shrink-0 mt-0.5" />
             <div>
               <strong>Binding Electronic Contract (IT Act 2000 & APMC Rules)</strong>:
-              Once both parties execute digital sign-off, the transaction is irreversibly locked into ICICI Escrow. No post-dispatch deductions or price cancellations are permitted.
+              Once both parties execute digital sign-off, the agreed quantity, quality and payment terms are recorded in the transaction audit trail. Bank payment happens directly between the buyer and farmer.
             </div>
           </div>
 
@@ -245,21 +245,21 @@ export const MutualDealConfirmationModal: React.FC<MutualDealConfirmationModalPr
 
               <button
                 type="button"
-                disabled={!bothApproved || isSubmitting}
+                disabled={!canSubmit || isSubmitting}
                 onClick={handleExecuteLock}
                 className={`w-full sm:w-auto px-5 py-2.5 rounded-xl font-bold text-xs shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer ${
-                  bothApproved && !isSubmitting
+                  canSubmit && !isSubmitting
                     ? 'bg-emerald-700 hover:bg-emerald-800 text-white hover:shadow-lg'
                     : 'bg-slate-200 text-slate-400 cursor-not-allowed'
                 }`}
               >
                 <Lock className="w-4 h-4" />
                 <span>
-                  {!bothApproved
-                    ? (!farmerSigned && !buyerFunded ? 'Awaiting Both Signatures' : !farmerSigned ? 'Awaiting Farmer Sign' : 'Awaiting Buyer Escrow')
+                  {!canSubmit
+                    ? 'Waiting for your signature'
                     : isSubmitting
-                    ? 'Locking Contract...'
-                    : 'Execute Mutual Deal Lock (करार लॉक करा) →'}
+                    ? 'Saving Confirmation...'
+                    : 'Record My Contract Confirmation →'}
                 </span>
               </button>
             </div>

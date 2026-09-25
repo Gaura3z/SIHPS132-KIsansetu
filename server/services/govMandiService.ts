@@ -2,16 +2,17 @@ import { MandiObservation, ProduceCrop, QualityGrade } from '../../src/types.js'
 import { MAHARASHTRA_MANDI_DATA } from '../data/mandiData.js';
 
 const DATA_GOV_API_KEY =
-  process.env.DATA_GOV_API_KEY || '579b464db66ec23bdd000001102dab9c73af4c64777dbb5f82597d44';
+  process.env.DATA_GOV_API_KEY || '';
 const RESOURCE_ID =
-  process.env.DATA_GOV_RESOURCE_ID || '9ef84268-d588-465a-a308-a864a43d0070';
+  process.env.DATA_GOV_RESOURCE_ID || '';
 const BASE_URL = `https://api.data.gov.in/resource/${RESOURCE_ID}`;
 
 // In-memory cache for live government data, initialized with official baseline observations
 let cachedLiveRecords: MandiObservation[] = [...MAHARASHTRA_MANDI_DATA];
-let lastFetchedTimestamp: number = Date.now();
+let lastFetchedTimestamp: number = 0;
 let lastUpdatedDateStr: string = new Date().toISOString().split('T')[0];
 let fetchErrorCount: number = 0;
+let hasLiveSync = false;
 const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes cache
 
 /**
@@ -179,6 +180,7 @@ export async function fetchLiveGovMandiData(forceRefresh = false): Promise<Mandi
       cachedLiveRecords = liveList;
       lastFetchedTimestamp = now;
       fetchErrorCount = 0;
+      hasLiveSync = true;
       console.log(`[GovMandiService] Successfully synced ${liveList.length} live mandi records for Maharashtra.`);
       return cachedLiveRecords;
     }
@@ -252,7 +254,7 @@ export async function getLiveMaharashtraMandiData(filters?: {
  * Status check for Government API connectivity
  */
 export function getGovMandiApiStatus() {
-  const isLive = cachedLiveRecords.length > 0;
+  const isLive = hasLiveSync;
   return {
     isLive,
     source: 'data.gov.in (Agmarknet Live)',

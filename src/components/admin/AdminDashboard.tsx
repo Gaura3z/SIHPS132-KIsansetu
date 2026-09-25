@@ -9,9 +9,10 @@ import {
   CheckCircle2,
   Clock,
   ArrowUpRight,
-  Database
+  Database,
+  RotateCcw
 } from 'lucide-react';
-import { fetchDeals, fetchMandiData } from '../../services/api.js';
+import { fetchDeals, fetchMandiData, resetDemoPresentationData } from '../../services/api.js';
 import { MandiObservation, TransactionDeal } from '../../types.js';
 import { StatCard } from '../common/StatCard.js';
 import { Badge } from '../common/Badge.js';
@@ -21,6 +22,7 @@ export const AdminDashboard: React.FC = () => {
   const [deals, setDeals] = useState<TransactionDeal[]>([]);
   const [mandis, setMandis] = useState<MandiObservation[]>([]);
   const [syncStatus, setSyncStatus] = useState<string | null>(null);
+  const [demoResetStatus, setDemoResetStatus] = useState<string | null>(null);
 
   useEffect(() => {
     Promise.all([fetchDeals(), fetchMandiData()])
@@ -39,6 +41,19 @@ export const AdminDashboard: React.FC = () => {
       setSyncStatus('Agmarknet daily observations synchronized successfully at 18:00 IST.');
       setTimeout(() => setSyncStatus(null), 4000);
     }, 1500);
+  };
+
+  const handleDemoReset = async () => {
+    if (!window.confirm('Reset local presentation data to the clean demo snapshot?')) return;
+    try {
+      const result = await resetDemoPresentationData();
+      setDemoResetStatus(`Demo data restored: ${result.summary.produceLots} lots, ${result.summary.buyerDemands} buyer demands, and ${result.summary.deals} deals.`);
+      const [nextDeals, nextMandis] = await Promise.all([fetchDeals(), fetchMandiData()]);
+      setDeals(nextDeals);
+      setMandis(nextMandis);
+    } catch (error: any) {
+      setDemoResetStatus(error.message || 'Demo reset failed.');
+    }
   };
 
   return (
@@ -68,6 +83,13 @@ export const AdminDashboard: React.FC = () => {
             <RefreshCw className="w-4 h-4" />
             <span>Force Agmarknet Sync</span>
           </button>
+          <button
+            onClick={handleDemoReset}
+            className="px-5 py-2.5 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-white text-xs font-bold transition-all flex items-center gap-2 shrink-0"
+          >
+            <RotateCcw className="w-4 h-4" />
+            <span>Reset Demo Data</span>
+          </button>
         </div>
       </div>
 
@@ -75,6 +97,12 @@ export const AdminDashboard: React.FC = () => {
         <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center gap-2 animate-in fade-in">
           <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
           <span>{syncStatus}</span>
+        </div>
+      )}
+      {demoResetStatus && (
+        <div className="p-4 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs font-semibold flex items-center gap-2 animate-in fade-in">
+          <Database className="w-5 h-5 text-blue-600 shrink-0" />
+          <span>{demoResetStatus}</span>
         </div>
       )}
 
@@ -89,11 +117,11 @@ export const AdminDashboard: React.FC = () => {
           badgeVariant="emerald"
         />
         <StatCard
-          label="Statewide Escrow Volume"
+          label="Statewide Payment Volume"
           value={`₹${totalEscrowVolume.toLocaleString()}`}
           subvalue="Direct Bank Transfer"
           icon={ShieldCheck}
-          badgeText="100% Protected"
+          badgeText="Prototype record"
           badgeVariant="blue"
         />
         <StatCard

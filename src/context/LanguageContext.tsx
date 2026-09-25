@@ -138,11 +138,11 @@ const translations: Record<AppLanguage, Translations> = {
 
     // Navigation & Stepper
     homeTab: 'Dashboard Home',
-    sellingStepsHeader: '4 Selling Steps',
+    sellingStepsHeader: '5 Selling Steps',
     toolsHeader: 'Additional Tools',
     stepperHeader: 'Farmer Selling Workflow',
-    stepperSub: 'From transparent market rates to guaranteed escrow bank settlement',
-    stepperBadge: '4 Easy Steps',
+    stepperSub: 'From transparent market rates to recorded bank settlement',
+    stepperBadge: '5 Easy Steps',
     voiceAiCallout: 'Need help? Speak now',
     currentStepPill: 'Current Step',
     completedStepPill: 'Completed',
@@ -172,16 +172,16 @@ const translations: Record<AppLanguage, Translations> = {
     tabMyLots: '1. My Produce Lots',
     tabBuyerMatches: '2. Buyer Discovery & Matching',
     tabOffers: '3. Negotiation Offers Received',
-    step3NextCallout: 'Received an offer you like? Confirm the deal in Step 4 for escrow-backed settlement.',
+    step3NextCallout: 'Received an offer you like? Confirm the deal in Step 4 for bank-payment tracking.',
     step3NextBtn: 'Proceed to Step 4: Deals & Bank Payment',
 
     // Step 4: Deals & Escrow Payment
     step4Number: 'Step 4',
     step4Title: 'Deals, Transport & Bank Payment',
-    step4Tagline: 'Lock verified contracts, track freight trucks, and receive 100% escrow payouts',
+    step4Tagline: 'Confirm contracts, track freight trucks, and record normal bank payments',
     step4Desc: '6-stage digital transaction tracker from contract signing to final disbursement.',
-    step4SafetyTitle: '100% Guaranteed Escrow Settlement',
-    step4SafetyDesc: 'Buyer funds are locked in ICICI Bank escrow before dispatch. Funds disburse straight to your bank account upon weighbridge verification.',
+    step4SafetyTitle: 'Bank Payment Settlement Record',
+    step4SafetyDesc: 'The buyer and farmer record payment and receipt confirmations after destination weighbridge verification.',
 
     // Tools Navigation
     toolFreight: 'Freight Calculator',
@@ -190,10 +190,10 @@ const translations: Record<AppLanguage, Translations> = {
 
     // Dashboard Summary
     welcomeGreeting: 'Welcome,',
-    farmerSubtitle: 'Transparent market linkages, verified buyer discovery, and guaranteed escrow bank payment.',
+    farmerSubtitle: 'Transparent market linkages, buyer discovery, and normal bank-payment tracking.',
     activeLotsCard: 'Active Harvest Lots',
     pendingOffersCard: 'Pending Purchase Offers',
-    escrowSecuredCard: 'Secured in Bank Escrow',
+    escrowSecuredCard: 'Payment Confirmation',
     bestRecCard: 'Best Payout Recommendation',
     topRecommendationBanner: 'Recommended Selling Channel',
     quickActionTitle: 'Quick Farmer Actions',
@@ -257,11 +257,11 @@ const translations: Record<AppLanguage, Translations> = {
 
     // Navigation & Stepper
     homeTab: 'मुख्य पृष्ठ',
-    sellingStepsHeader: '४ विक्री पायऱ्या',
+    sellingStepsHeader: '५ विक्री पायऱ्या',
     toolsHeader: 'इतर साधने',
     stepperHeader: 'शेतकरी विक्री मार्गदर्शक',
     stepperSub: 'बाजारभावापासून थेट बँक खात्यात पैसे मिळेपर्यंतचा सुलभ प्रवास',
-    stepperBadge: '४ सोप्या पायऱ्या',
+    stepperBadge: '५ सोप्या पायऱ्या',
     voiceAiCallout: 'काही अडचण आहे? बोला',
     currentStepPill: 'चालू पायरी',
     completedStepPill: 'पूर्ण झाली',
@@ -312,7 +312,7 @@ const translations: Record<AppLanguage, Translations> = {
     farmerSubtitle: 'थेट बाजारपेठ, प्रमाणित खरेदीदार, पारदर्शक भाव आणि सुरक्षित बँक पेमेंट.',
     activeLotsCard: 'विक्रीसाठी उपलब्ध शेतमाल',
     pendingOffersCard: 'आलेले खरेदी प्रस्ताव',
-    escrowSecuredCard: 'एस्क्रो खात्यात सुरक्षित रक्कम',
+    escrowSecuredCard: 'पेमेंट पुष्टी नोंद',
     bestRecCard: 'सर्वोत्तम नफ्याची शिफारस',
     topRecommendationBanner: 'सर्वाधिक नफा देणारा विक्री पर्याय',
     quickActionTitle: 'शेतकऱ्यांसाठी जलद कृती',

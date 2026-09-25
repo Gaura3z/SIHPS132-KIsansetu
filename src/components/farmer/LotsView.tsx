@@ -25,6 +25,7 @@ import { Badge } from '../common/Badge.js';
 import { useAuth } from '../../context/AuthContext.js';
 import { useLanguage } from '../../context/LanguageContext.js';
 import { FarmLocationPickerModal } from '../common/FarmLocationPickerModal.js';
+import { InfoHint } from '../common/InfoHint.js';
 import {
   CROP_VARIETIES_CATALOG,
   getVarietiesForCrop,
@@ -32,7 +33,7 @@ import {
 } from '../../data/cropVarieties.js';
 
 export const LotsView: React.FC = () => {
-  const { setActiveTab } = useAuth();
+  const { user, setActiveTab } = useAuth();
   const { language, t, formatNumber } = useLanguage();
   const [lots, setLots] = useState<ProduceLot[]>([]);
   const [loading, setLoading] = useState(true);
@@ -98,7 +99,7 @@ export const LotsView: React.FC = () => {
 
   const loadLots = async () => {
     try {
-      const data = await fetchProduceLots('user-farmer-1');
+      const data = await fetchProduceLots(user?.id || 'user-farmer-1');
       setLots(data);
     } catch (err) {
       console.error('Error fetching lots:', err);
@@ -109,7 +110,7 @@ export const LotsView: React.FC = () => {
 
   useEffect(() => {
     loadLots();
-  }, []);
+  }, [user?.id]);
 
   const handleCreateLot = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -139,7 +140,7 @@ export const LotsView: React.FC = () => {
   };
 
   return (
-    <div className="space-y-6 animate-in fade-in duration-300">
+    <div className="space-y-6 animate-in fade-in duration-300 mobile-card-content">
       {/* Header */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-slate-200">
         <div>
@@ -148,12 +149,15 @@ export const LotsView: React.FC = () => {
               Produce Lots & Quality Assays
             </h1>
             <Badge variant="emerald" size="sm">
-              Atomic Lot Registry
+              {language === 'mr' ? 'शेतमाल नोंद' : 'Produce lots'}
             </Badge>
           </div>
-          <p className="text-xs text-slate-500">
-            Self-declared quality parameters, digital assay certificates, and procurement readiness.
-          </p>
+          <div className="flex items-center gap-2 text-xs text-slate-500">
+            <span>{language === 'mr' ? 'शेतमाल नोंदवा आणि खरेदीदारांशी जोडा.' : 'Add a lot and connect with buyers.'}</span>
+            <InfoHint title={language === 'mr' ? 'अधिक माहिती' : 'More information'}>
+              {language === 'mr' ? 'गुणवत्ता, प्रमाण आणि तपासणीची माहिती व्यवहाराच्या वेळी वापरली जाते.' : 'Quality, quantity and assay details remain available for the transaction.'}
+            </InfoHint>
+          </div>
         </div>
 
         <button
@@ -200,11 +204,11 @@ export const LotsView: React.FC = () => {
       </div>
 
       {/* Lots Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5 min-w-0">
         {lots.map((lot) => (
           <div
             key={lot.id}
-            className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between"
+            className="lot-card bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs hover:shadow-md transition-all flex flex-col justify-between min-w-0"
           >
             <div>
               <div className="flex items-center justify-between mb-3">
@@ -239,35 +243,35 @@ export const LotsView: React.FC = () => {
 
               <p className="text-xs text-slate-600 font-medium">{lot.variety}</p>
 
-              <div className="grid grid-cols-2 gap-2 mt-3 pt-3 border-t border-slate-100 text-xs">
+              <div className="lot-detail-grid grid grid-cols-2 gap-2 mt-3 pt-3 border-t border-slate-100 text-xs">
                 <div>
                   <span className="text-slate-400 block text-[10px] uppercase font-bold">
                     {language === 'mr' ? 'प्रमाण (वजन)' : 'Quantity'}
                   </span>
-                  <span className="font-bold text-slate-800">{lot.quantityQuintals} Quintals</span>
+                  <span className="lot-value font-bold text-slate-800">{lot.quantityQuintals} Quintals</span>
                 </div>
                 <div>
                   <span className="text-slate-400 block text-[10px] uppercase font-bold">
                     {language === 'mr' ? 'अपेक्षित भाव' : 'Expected Price'}
                   </span>
-                  <span className="font-bold text-emerald-700">₹{lot.expectedPricePerQtl}/Qtl</span>
+                  <span className="lot-value font-bold text-emerald-700">₹{lot.expectedPricePerQtl}/Qtl</span>
                 </div>
                 <div>
                   <span className="text-slate-400 block text-[10px] uppercase font-bold">
                     {language === 'mr' ? 'गुणवत्ता प्रत' : 'Quality Grade'}
                   </span>
-                  <span className="font-semibold text-slate-700">{lot.grade || 'Grade A'}</span>
+                  <span className="lot-value font-semibold text-slate-700">{lot.grade || 'Grade A'}</span>
                 </div>
                 <div>
                   <span className="text-slate-400 block text-[10px] uppercase font-bold">
                     {language === 'mr' ? 'पॅकेजिंग' : 'Packaging'}
                   </span>
-                  <span className="font-semibold text-slate-700 truncate block">{lot.packagingType}</span>
+                  <span className="lot-value font-semibold text-slate-700 truncate block">{lot.packagingType}</span>
                 </div>
               </div>
 
               <div className="mt-3 text-[11px] text-slate-500 flex items-center justify-between gap-1.5">
-                <div className="flex items-center gap-1.5 truncate">
+                <div className="lot-location flex items-center gap-1.5 truncate">
                   <MapPin className="w-3.5 h-3.5 text-slate-400 shrink-0" />
                   <span className="truncate">
                     {lot.village}, {lot.taluka}, {lot.district} ({lot.storageLocationType})
@@ -321,8 +325,8 @@ export const LotsView: React.FC = () => {
           </h4>
           <p className="text-xs text-emerald-100/80 mt-0.5 max-w-2xl">
             {language === 'mr'
-              ? 'खरेदीदाराने मंजूर केलेला सौदा, वाहनाचे थेट लोकेशन आणि बँकेतील सुरक्षित एस्क्रो पेमेंट तपासा.'
-              : 'Monitor buyer contract acceptance, weighbridge dispatch, live truck transit, and 100% escrow bank settlement.'}
+              ? 'खरेदीदाराने मंजूर केलेला सौदा, वाहनाचे थेट लोकेशन आणि बँक पेमेंटची नोंद तपासा.'
+              : 'Monitor buyer contract acceptance, weighbridge dispatch, live truck transit, and bank-payment confirmation.'}
           </p>
         </div>
         <button

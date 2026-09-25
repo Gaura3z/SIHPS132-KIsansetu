@@ -7,17 +7,13 @@ import {
   Search,
   MessageSquareDiff,
   FileCheck2,
-  Navigation,
   Warehouse,
-  UserCheck,
   Building2,
   Layers,
   ShoppingBag,
   Truck,
-  Car,
   Activity,
   ShieldCheck,
-  Sparkles,
   Award,
   Gavel,
   History,
@@ -25,7 +21,6 @@ import {
 import { useAuth } from '../../context/AuthContext.js';
 import { useLanguage } from '../../context/LanguageContext.js';
 import { UserRole } from '../../types.js';
-import { SihComplianceModal } from '../common/SihComplianceModal.js';
 
 interface NavItem {
   id: string;
@@ -35,49 +30,42 @@ interface NavItem {
 }
 
 export const Sidebar: React.FC = () => {
-  const { role, activeTab, setActiveTab, setAssistantModalOpen } = useAuth();
+  const { role, activeTab, setActiveTab } = useAuth();
   const { language, t } = useLanguage();
-  const [showSihModal, setShowSihModal] = React.useState(false);
 
   const farmerMainSteps: NavItem[] = [
     {
       id: 'market',
-      label: { en: '1. Mandi Rates & Weather', mr: '१. बाजारभाव व हवामान' },
+      label: { en: '1. Market Prices', mr: '१. बाजारभाव' },
       icon: TrendingUp,
       badge: { en: 'Live', mr: 'थेट' },
     },
     {
       id: 'net-realisation',
-      label: { en: '2. Best Profit Comparison', mr: '२. कुठे जास्त नफा?' },
+      label: { en: '2. Best Selling Option', mr: '२. सर्वोत्तम विक्री पर्याय' },
       icon: Scale,
       badge: { en: 'Top 3', mr: 'शीर्ष ३' },
     },
     {
       id: 'lots',
-      label: { en: '3. Sell Produce & Buyers', mr: '३. शेतमाल विक्री व खरेदीदार' },
+      label: { en: '3. Find Buyers', mr: '३. खरेदीदार शोधा' },
       icon: PackageCheck,
     },
     {
       id: 'deals',
-      label: { en: '4. Deals & Escrow Payment', mr: '४. सौदा, वाहतूक व बँक पेमेंट' },
+      label: { en: '4. My Deal & Payment', mr: '४. माझा सौदा व पेमेंट' },
       icon: FileCheck2,
-      badge: { en: 'Escrow', mr: 'एस्क्रो' },
+      badge: { en: 'Bank', mr: 'बँक' },
     },
     {
       id: 'transport-hub',
-      label: { en: '5. KisanSetu Transport', mr: '५. किसानसेतू शेतमाल वाहतूक' },
+      label: { en: '5. Transport', mr: '५. वाहतूक' },
       icon: Truck,
       badge: { en: 'Dispatch', mr: 'वाहतूक' },
     },
   ];
 
   const farmerToolsNav: NavItem[] = [
-    {
-      id: 'ride-booking',
-      label: { en: 'Agri-Cab Interactive Console', mr: 'ॲग्री-कॅब थेट कॉकपिट' },
-      icon: Car,
-      badge: { en: 'Dispatch', mr: 'थेट' },
-    },
     {
       id: 'deal-history',
       label: { en: 'Deal History & Audit Log', mr: 'सौद्यांचा इतिहास व नोंदी' },
@@ -91,19 +79,9 @@ export const Sidebar: React.FC = () => {
       badge: { en: 'APMC', mr: 'समिती' },
     },
     {
-      id: 'transport',
-      label: { en: 'Freight Calculator', mr: 'वाहतूक खर्च (गुगल नकाशे)' },
-      icon: Navigation,
-    },
-    {
       id: 'storage',
       label: { en: 'Warehouses & Pledge Loans', mr: 'वैज्ञानिक वखार व तारण कर्ज' },
       icon: Warehouse,
-    },
-    {
-      id: 'profile',
-      label: { en: '7/12 Land Record & KYC', mr: '७/१२ खाते व केवायसी' },
-      icon: UserCheck,
     },
   ];
 
@@ -175,7 +153,7 @@ export const Sidebar: React.FC = () => {
     },
     {
       id: 'deals',
-      label: { en: 'Escrow & Delivery Tracking', mr: 'एस्क्रो व वाहतूक ट्रॅकिंग' },
+      label: { en: 'Payment & Delivery Tracking', mr: 'पेमेंट व वाहतूक ट्रॅकिंग' },
       icon: FileCheck2,
     },
     {
@@ -206,18 +184,6 @@ export const Sidebar: React.FC = () => {
       label: { en: 'KisanSetu Transport Hub', mr: 'किसानसेतू वाहतूक केंद्र' },
       icon: Truck,
       badge: { en: 'Bookings', mr: 'मागण्या' },
-    },
-    {
-      id: 'ride-booking',
-      label: { en: 'Agri-Cab Driver Console', mr: 'चालक थेट कॉकपिट' },
-      icon: Car,
-      badge: { en: 'Live', mr: 'थेट' },
-    },
-    {
-      id: 'transport',
-      label: { en: 'Google Routes Calculator', mr: 'गुगल नकाशे मार्ग गणक' },
-      icon: Navigation,
-      badge: { en: 'Routes', mr: 'मार्ग' },
     },
     {
       id: 'deals',
@@ -255,7 +221,7 @@ export const Sidebar: React.FC = () => {
     },
     {
       id: 'deals',
-      label: { en: 'All Deals & Escrow Ledger', mr: 'सर्व सौदे व एस्क्रो खाते' },
+      label: { en: 'All Deals & Payment Ledger', mr: 'सर्व सौदे व पेमेंट खाते' },
       icon: FileCheck2,
     },
     {
@@ -343,7 +309,7 @@ export const Sidebar: React.FC = () => {
               <div className="px-3 py-1 text-[10px] uppercase font-bold tracking-wider text-emerald-700 flex items-center justify-between">
                 <span>{t.sellingStepsHeader}</span>
                 <span className="text-[9px] bg-emerald-100 text-emerald-800 px-1.5 py-0.2 rounded font-mono">
-                  {language === 'mr' ? '१ ते ४' : '1 to 4'}
+                  {language === 'mr' ? '१ ते ५' : '1 to 5'}
                 </span>
               </div>
 
@@ -422,27 +388,6 @@ export const Sidebar: React.FC = () => {
               </div>
             </div>
 
-            {/* AI Assistant Promo Card */}
-            <div className="mt-4 p-3 rounded-xl bg-gradient-to-br from-emerald-800 to-emerald-900 text-white shadow-xs">
-              <div className="flex items-center gap-2 mb-1.5">
-                <div className="p-1 rounded-lg bg-emerald-700/80">
-                  <Sparkles className="w-3.5 h-3.5 text-emerald-300" />
-                </div>
-                <span className="text-xs font-bold font-serif">{t.voiceAssistantBtn}</span>
-              </div>
-              <p className="text-[11px] text-emerald-100/90 leading-tight mb-2.5">
-                {language === 'mr'
-                  ? 'मराठीत बोला किंवा विचारा, शेतमालाचा योग्य भाव व खरेदीदार मिळवा.'
-                  : 'Speak or chat in your language to get best prices and verified buyers.'}
-              </p>
-              <button
-                type="button"
-                onClick={() => setAssistantModalOpen(true)}
-                className="w-full py-1.5 px-2 bg-white hover:bg-emerald-50 text-emerald-900 text-xs font-bold rounded-lg transition-colors cursor-pointer text-center"
-              >
-                {language === 'mr' ? 'सहाय्यकाशी बोला' : 'Talk with Assistant'}
-              </button>
-            </div>
           </div>
         ) : (
           /* Other Roles Navigation */
@@ -487,10 +432,6 @@ export const Sidebar: React.FC = () => {
         )}
       </div>
 
-      <SihComplianceModal
-        isOpen={showSihModal}
-        onClose={() => setShowSihModal(false)}
-      />
     </aside>
   );
 };

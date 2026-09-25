@@ -20,17 +20,32 @@ import {
   UserRole,
   VehicleConfig,
   WeatherCondition,
+  AggregationBatch,
 } from '../types.js';
 import { MAHARASHTRA_MANDI_DATA, MSP_REGISTRY } from '../../server/data/mandiData.js';
 
+async function apiFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
+  const headers = new Headers(init.headers || {});
+  try {
+    const rawUser = localStorage.getItem('kisansetu_user');
+    const user = rawUser ? JSON.parse(rawUser) : null;
+    if (user?.id) headers.set('X-KisanSetu-User-Id', user.id);
+    const sessionToken = localStorage.getItem('kisansetu_session_token');
+    if (sessionToken) headers.set('Authorization', `Bearer ${sessionToken}`);
+  } catch {
+    // Server endpoints remain usable when browser storage is unavailable.
+  }
+  return fetch(input, { ...init, headers });
+}
+
 export async function fetchCurrentUser(): Promise<{ user: UserProfile; roles: UserRole[] }> {
-  const res = await fetch('/api/auth/me');
+  const res = await apiFetch('/api/auth/me');
   if (!res.ok) throw new Error('Failed to fetch current user');
   return res.json();
 }
 
 export async function switchUserRole(role: UserRole): Promise<{ success: boolean; user: UserProfile }> {
-  const res = await fetch('/api/auth/switch-role', {
+  const res = await apiFetch('/api/auth/switch-role', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ role }),
@@ -43,13 +58,76 @@ export async function fetchProduceLots(farmerId?: string, crop?: string): Promis
   const params = new URLSearchParams();
   if (farmerId) params.append('farmerId', farmerId);
   if (crop) params.append('crop', crop);
-  const res = await fetch(`/api/lots?${params.toString()}`);
+  const res = await apiFetch(`/api/lots?${params.toString()}`);
   if (!res.ok) throw new Error('Failed to fetch lots');
   return res.json();
 }
 
+export async function fetchAggregationBatches(fpoId?: string): Promise<AggregationBatch[]> {
+  const query = fpoId ? `?fpoId=${encodeURIComponent(fpoId)}` : '';
+  const res = await apiFetch(`/api/aggregation/batches${query}`);
+  if (!res.ok) throw new Error('Failed to fetch aggregation batches');
+  return res.json();
+}
+
+export async function createAggregationBatch(lotIds: string[]): Promise<AggregationBatch> {
+  const res = await apiFetch('/api/aggregation/batches', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ lotIds }),
+  });
+  if (!res.ok) {
+    const err = await res.json().catch(() => ({}));
+    throw new Error(err.error || 'Failed to create aggregation batch');
+  }
+  return res.json();
+}
+
+export async function recordBuyerReceipt(dealId: string, weighbridgeReceipt: any): Promise<TransactionDeal> {
+  const res = await apiFetch(`/api/deals/${dealId}/receive`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ weighbridgeReceipt }),
+  });
+  if (!res.ok) {
+    const error = await res.json().catch(() => ({}));
+    throw new Error(error.error || 'Failed to record buyer receipt');
+  }
+  return res.json();
+}
+
+export async function confirmContractSignature(dealId: string, signature: { farmerSignature?: any; buyerSignature?: any }): Promise<TransactionDeal> {
+  const res = await apiFetch(`/api/deals/${dealId}/contract-signature`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(signature),
+  });
+  if (!res.ok) { const error = await res.json().catch(() => ({})); throw new Error(error.error || 'Failed to record contract signature'); }
+  return res.json();
+}
+
+export async function initiateBankPayment(dealId: string, bankReference?: string): Promise<TransactionDeal> {
+  const res = await apiFetch(`/api/deals/${dealId}/payment-initiate`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bankReference }),
+  });
+  if (!res.ok) { const error = await res.json().catch(() => ({})); throw new Error(error.error || 'Failed to record bank payment'); }
+  return res.json();
+}
+
+export async function confirmBankReceipt(dealId: string, bankAccountRef?: string): Promise<TransactionDeal> {
+  const res = await apiFetch(`/api/deals/${dealId}/payment-receive`, {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ bankAccountRef }),
+  });
+  if (!res.ok) { const error = await res.json().catch(() => ({})); throw new Error(error.error || 'Failed to confirm bank receipt'); }
+  return res.json();
+}
+
+export async function resetDemoPresentationData(): Promise<{ success: boolean; summary: Record<string, number> }> {
+  const res = await apiFetch('/api/demo/reset', { method: 'POST' });
+  if (!res.ok) throw new Error('Only an administrator can reset demo data.');
+  return res.json();
+}
+
 export async function createProduceLot(lotData: Partial<ProduceLot>): Promise<ProduceLot> {
-  const res = await fetch('/api/lots', {
+  const res = await apiFetch('/api/lots', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(lotData),
@@ -62,7 +140,7 @@ export async function createProduceLot(lotData: Partial<ProduceLot>): Promise<Pr
 }
 
 export async function deleteProduceLot(lotId: string): Promise<boolean> {
-  const res = await fetch(`/api/lots/${lotId}`, {
+  const res = await apiFetch(`/api/lots/${lotId}`, {
     method: 'DELETE',
   });
   if (!res.ok) {
@@ -75,13 +153,13 @@ export async function deleteProduceLot(lotId: string): Promise<boolean> {
 export async function fetchBuyerDemands(crop?: string): Promise<BuyerDemand[]> {
   const params = new URLSearchParams();
   if (crop) params.append('crop', crop);
-  const res = await fetch(`/api/demands?${params.toString()}`);
+  const res = await apiFetch(`/api/demands?${params.toString()}`);
   if (!res.ok) throw new Error('Failed to fetch buyer demands');
   return res.json();
 }
 
 export async function createBuyerDemand(demandData: Partial<BuyerDemand>): Promise<BuyerDemand> {
-  const res = await fetch('/api/demands', {
+  const res = await apiFetch('/api/demands', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(demandData),
@@ -94,7 +172,7 @@ export async function createBuyerDemand(demandData: Partial<BuyerDemand>): Promi
 }
 
 export async function fetchFarmerMatches(lotId: string) {
-  const res = await fetch(`/api/matches/farmer/${lotId}`);
+  const res = await apiFetch(`/api/matches/farmer/${lotId}`);
   if (!res.ok) throw new Error('Failed to fetch matches');
   return res.json();
 }
@@ -103,13 +181,13 @@ export async function fetchOffers(farmerId?: string, buyerId?: string): Promise<
   const params = new URLSearchParams();
   if (farmerId) params.append('farmerId', farmerId);
   if (buyerId) params.append('buyerId', buyerId);
-  const res = await fetch(`/api/offers?${params.toString()}`);
+  const res = await apiFetch(`/api/offers?${params.toString()}`);
   if (!res.ok) throw new Error('Failed to fetch offers');
   return res.json();
 }
 
 export async function createOffer(offerData: any): Promise<DealOffer> {
-  const res = await fetch('/api/offers', {
+  const res = await apiFetch('/api/offers', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(offerData),
@@ -119,7 +197,7 @@ export async function createOffer(offerData: any): Promise<DealOffer> {
 }
 
 export async function acceptOffer(offerId: string): Promise<{ offer: DealOffer; deal: TransactionDeal }> {
-  const res = await fetch(`/api/offers/${offerId}/accept`, {
+  const res = await apiFetch(`/api/offers/${offerId}/accept`, {
     method: 'PATCH',
   });
   if (!res.ok) throw new Error('Failed to accept offer');
@@ -127,7 +205,7 @@ export async function acceptOffer(offerId: string): Promise<{ offer: DealOffer; 
 }
 
 export async function rejectOffer(offerId: string): Promise<DealOffer> {
-  const res = await fetch(`/api/offers/${offerId}/reject`, {
+  const res = await apiFetch(`/api/offers/${offerId}/reject`, {
     method: 'PATCH',
   });
   if (!res.ok) throw new Error('Failed to reject offer');
@@ -138,7 +216,7 @@ export async function fetchDeals(farmerId?: string, buyerId?: string): Promise<T
   const params = new URLSearchParams();
   if (farmerId) params.append('farmerId', farmerId);
   if (buyerId) params.append('buyerId', buyerId);
-  const res = await fetch(`/api/deals?${params.toString()}`);
+  const res = await apiFetch(`/api/deals?${params.toString()}`);
   if (!res.ok) throw new Error('Failed to fetch deals');
   return res.json();
 }
@@ -158,7 +236,7 @@ export async function transitionDeal(
     settlementApproval?: any;
   }
 ): Promise<TransactionDeal> {
-  const res = await fetch(`/api/deals/${dealId}/transition`, {
+  const res = await apiFetch(`/api/deals/${dealId}/transition`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({
@@ -179,7 +257,7 @@ export async function transitionDeal(
 }
 
 export async function fileDealGrievance(dealId: string, reason: string, description: string): Promise<TransactionDeal> {
-  const res = await fetch(`/api/deals/${dealId}/grievance`, {
+  const res = await apiFetch(`/api/deals/${dealId}/grievance`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ reason, description }),
@@ -189,13 +267,13 @@ export async function fileDealGrievance(dealId: string, reason: string, descript
 }
 
 export async function fetchGrievances(): Promise<GrievanceCase[]> {
-  const res = await fetch('/api/grievances');
+  const res = await apiFetch('/api/grievances');
   if (!res.ok) throw new Error('Failed to fetch grievances');
   return res.json();
 }
 
 export async function createGrievance(data: Partial<GrievanceCase>): Promise<GrievanceCase> {
-  const res = await fetch('/api/grievances', {
+  const res = await apiFetch('/api/grievances', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
@@ -213,7 +291,7 @@ export async function resolveGrievance(
     penaltiesImposed?: string;
   }
 ): Promise<GrievanceCase> {
-  const res = await fetch(`/api/grievances/${id}/resolve`, {
+  const res = await apiFetch(`/api/grievances/${id}/resolve`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(resolutionData),
@@ -228,7 +306,7 @@ export async function fetchMandiData(commodity?: string, district?: string, mark
     if (commodity && commodity !== 'All') params.append('commodity', commodity);
     if (district && district !== 'All') params.append('district', district);
     if (market && market !== 'All') params.append('market', market);
-    const res = await fetch(`/api/market/latest?${params.toString()}`);
+    const res = await apiFetch(`/api/market/latest?${params.toString()}`);
     if (res.ok) {
       const data = await res.json();
       if (Array.isArray(data) && data.length > 0) return data;
@@ -249,38 +327,38 @@ export async function fetchGovMandiStatus(): Promise<{
   stateTarget: string;
   apiKeyConfigured: boolean;
 }> {
-  const res = await fetch('/api/market/status');
+  const res = await apiFetch('/api/market/status');
   if (!res.ok) throw new Error('Failed to fetch government API status');
   return res.json();
 }
 
 export async function refreshGovMandiData(): Promise<{ success: boolean; totalRecords: number }> {
-  const res = await fetch('/api/market/refresh', { method: 'POST' });
+  const res = await apiFetch('/api/market/refresh', { method: 'POST' });
   if (!res.ok) throw new Error('Failed to refresh government data');
   return res.json();
 }
 
 export async function fetchLiveCommodities(): Promise<string[]> {
-  const res = await fetch('/api/market/commodities');
+  const res = await apiFetch('/api/market/commodities');
   if (!res.ok) return ['Onion', 'Tomato', 'Soybean', 'Cotton', 'Pomegranate', 'Wheat', 'Gram/Chana'];
   return res.json();
 }
 
 export async function fetchLiveDistricts(): Promise<string[]> {
-  const res = await fetch('/api/market/districts');
+  const res = await apiFetch('/api/market/districts');
   if (!res.ok) return ['Nashik', 'Pune', 'Ahilyanagar', 'Jalgaon', 'Solapur', 'Latur', 'Amravati', 'Nagpur'];
   return res.json();
 }
 
 export async function fetchMarketTrends(commodity: string, market: string): Promise<MarketTrendAnalysis> {
-  const res = await fetch(`/api/market/trends?commodity=${encodeURIComponent(commodity)}&market=${encodeURIComponent(market)}`);
+  const res = await apiFetch(`/api/market/trends?commodity=${encodeURIComponent(commodity)}&market=${encodeURIComponent(market)}`);
   if (!res.ok) throw new Error('Failed to fetch market trends');
   return res.json();
 }
 
 export async function fetchMspData(): Promise<Record<string, MspInformation>> {
   try {
-    const res = await fetch('/api/msp');
+    const res = await apiFetch('/api/msp');
     if (res.ok) return await res.json();
   } catch (err) {
     console.warn('Notice: using baseline MSP data');
@@ -294,7 +372,7 @@ export async function fetchRecommendations(lotId: string): Promise<{
   quantityQuintals: number;
   options: NetRealisationOption[];
 }> {
-  const res = await fetch(`/api/recommendations/${lotId}`);
+  const res = await apiFetch(`/api/recommendations/${lotId}`);
   if (!res.ok) throw new Error('Failed to fetch recommendations');
   return res.json();
 }
@@ -302,7 +380,7 @@ export async function fetchRecommendations(lotId: string): Promise<{
 export async function fetchStorageFacilities(district?: string): Promise<StorageFacility[]> {
   const params = new URLSearchParams();
   if (district) params.append('district', district);
-  const res = await fetch(`/api/storage?${params.toString()}`);
+  const res = await apiFetch(`/api/storage?${params.toString()}`);
   if (!res.ok) throw new Error('Failed to fetch storage facilities');
   return res.json();
 }
@@ -317,13 +395,13 @@ export async function fetchMswcSyncStatus(): Promise<{
   officialTariffReference: string;
   totalWarehousesTracked: number;
 }> {
-  const res = await fetch('/api/storage/mswc-status');
+  const res = await apiFetch('/api/storage/mswc-status');
   if (!res.ok) throw new Error('Failed to fetch MSWC synchronization status');
   return res.json();
 }
 
 export async function forceSyncMswcData(): Promise<{ success: boolean; message: string }> {
-  const res = await fetch('/api/storage/sync-now', { method: 'POST' });
+  const res = await apiFetch('/api/storage/sync-now', { method: 'POST' });
   if (!res.ok) throw new Error('Failed to sync MSWC data');
   return res.json();
 }
@@ -331,7 +409,7 @@ export async function forceSyncMswcData(): Promise<{ success: boolean; message: 
 export async function fetchStorageRequests(farmerId?: string): Promise<StorageBookingRequest[]> {
   const params = new URLSearchParams();
   if (farmerId) params.append('farmerId', farmerId);
-  const res = await fetch(`/api/storage/requests?${params.toString()}`);
+  const res = await apiFetch(`/api/storage/requests?${params.toString()}`);
   if (!res.ok) throw new Error('Failed to fetch storage requests');
   return res.json();
 }
@@ -345,7 +423,7 @@ export async function createStorageRequest(data: {
   farmerName?: string;
   farmerPhone?: string;
 }): Promise<StorageBookingRequest> {
-  const res = await fetch('/api/storage/requests', {
+  const res = await apiFetch('/api/storage/requests', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
@@ -362,7 +440,7 @@ export async function calculateTransport(
   destination: { name: string; coordinates: { lat: number; lng: number } },
   vehicleType: string
 ): Promise<TransportRouteCalculation> {
-  const res = await fetch('/api/transport/route', {
+  const res = await apiFetch('/api/transport/route', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ origin, destination, vehicleType }),
@@ -372,7 +450,7 @@ export async function calculateTransport(
 }
 
 export async function fetchVehicleConfigs(): Promise<VehicleConfig[]> {
-  const res = await fetch('/api/transport/vehicles');
+  const res = await apiFetch('/api/transport/vehicles');
   if (!res.ok) throw new Error('Failed to fetch vehicles');
   return res.json();
 }
@@ -380,13 +458,13 @@ export async function fetchVehicleConfigs(): Promise<VehicleConfig[]> {
 export async function fetchWeather(district?: string): Promise<WeatherCondition> {
   const params = new URLSearchParams();
   if (district) params.append('district', district);
-  const res = await fetch(`/api/weather?${params.toString()}`);
+  const res = await apiFetch(`/api/weather?${params.toString()}`);
   if (!res.ok) throw new Error('Failed to fetch weather');
   return res.json();
 }
 
 export async function parseFarmerQuery(text: string, context?: any): Promise<FarmerAssistantExtraction> {
-  const res = await fetch('/api/assistant/parse', {
+  const res = await apiFetch('/api/assistant/parse', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ text, context }),
@@ -396,7 +474,7 @@ export async function parseFarmerQuery(text: string, context?: any): Promise<Far
 }
 
 export async function fetchDiagnostics(): Promise<DiagnosticsHealth> {
-  const res = await fetch('/api/diagnostics');
+  const res = await apiFetch('/api/diagnostics');
   if (!res.ok) throw new Error('Failed to fetch diagnostics');
   return res.json();
 }
@@ -443,7 +521,7 @@ export async function fetchMarketComparison(
   params.append('commodity', commodity);
   if (originLat !== undefined) params.append('originLat', String(originLat));
   if (originLng !== undefined) params.append('originLng', String(originLng));
-  const res = await fetch(`/api/market/comparison?${params.toString()}`);
+  const res = await apiFetch(`/api/market/comparison?${params.toString()}`);
   if (!res.ok) throw new Error('Failed to fetch market comparison');
   return res.json();
 }
@@ -475,7 +553,7 @@ export async function fetchAuditTransactions(
   const params = new URLSearchParams();
   if (lotId) params.append('lotId', lotId);
   if (dealId) params.append('dealId', dealId);
-  const res = await fetch(`/api/audit/transactions?${params.toString()}`);
+  const res = await apiFetch(`/api/audit/transactions?${params.toString()}`);
   if (!res.ok) throw new Error('Failed to fetch audit transactions');
   return res.json();
 }
@@ -490,7 +568,7 @@ export async function fetchTransportDrivers(vehicleType?: string): Promise<{
 }> {
   const params = new URLSearchParams();
   if (vehicleType) params.append('vehicleType', vehicleType);
-  const res = await fetch(`/api/transport/drivers?${params.toString()}`);
+  const res = await apiFetch(`/api/transport/drivers?${params.toString()}`);
   if (!res.ok) throw new Error('Failed to fetch transport providers');
   return res.json();
 }
@@ -499,13 +577,13 @@ export async function fetchTransportBookings(farmerId?: string, status?: string)
   const params = new URLSearchParams();
   if (farmerId) params.append('farmerId', farmerId);
   if (status) params.append('status', status);
-  const res = await fetch(`/api/transport/bookings?${params.toString()}`);
+  const res = await apiFetch(`/api/transport/bookings?${params.toString()}`);
   if (!res.ok) throw new Error('Failed to fetch transport bookings');
   return res.json();
 }
 
 export async function createTransportBooking(data: Partial<TransportBookingRequest>): Promise<TransportBookingRequest> {
-  const res = await fetch('/api/transport/bookings', {
+  const res = await apiFetch('/api/transport/bookings', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
@@ -521,7 +599,7 @@ export async function updateTransportBookingStatus(
   bookingId: string,
   update: { status: TransportRequestStatus; statusNotes?: string; driverId?: string; otp?: string }
 ): Promise<TransportBookingRequest> {
-  const res = await fetch(`/api/transport/bookings/${bookingId}/status`, {
+  const res = await apiFetch(`/api/transport/bookings/${bookingId}/status`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(update),
@@ -533,8 +611,8 @@ export async function updateTransportBookingStatus(
   return res.json();
 }
 
-export async function registerUserAccount(profile: Partial<UserProfile>): Promise<{ success: boolean; user: UserProfile }> {
-  const res = await fetch('/api/auth/register', {
+export async function registerUserAccount(profile: Partial<UserProfile>): Promise<{ success: boolean; user: UserProfile; sessionToken?: string }> {
+  const res = await apiFetch('/api/auth/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(profile),
@@ -543,20 +621,24 @@ export async function registerUserAccount(profile: Partial<UserProfile>): Promis
     const err = await res.json().catch(() => ({}));
     throw new Error(err.error || 'Registration failed');
   }
-  return res.json();
+  const result = await res.json();
+  if (result.sessionToken) localStorage.setItem('kisansetu_session_token', result.sessionToken);
+  return result;
 }
 
-export async function loginUserAccount(phoneOrEmail: string, role?: UserRole): Promise<{ success: boolean; user: UserProfile }> {
-  const res = await fetch('/api/auth/login', {
+export async function loginUserAccount(phoneOrEmail: string, role?: UserRole, securityPin?: string): Promise<{ success: boolean; user: UserProfile; sessionToken?: string }> {
+  const res = await apiFetch('/api/auth/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ phoneOrEmail, role }),
+    body: JSON.stringify({ phoneOrEmail, role, securityPin }),
   });
   if (!res.ok) {
     const err = await res.json().catch(() => ({}));
     throw new Error(err.error || 'Login failed');
   }
-  return res.json();
+  const result = await res.json();
+  if (result.sessionToken) localStorage.setItem('kisansetu_session_token', result.sessionToken);
+  return result;
 }
 
 export async function explainWeatherAdvisory(params: {
@@ -573,7 +655,7 @@ export async function explainWeatherAdvisory(params: {
   keyPoints: string[];
   recommendedAction: string;
 }> {
-  const res = await fetch('/api/ai/explain-weather-advisory', {
+  const res = await apiFetch('/api/ai/explain-weather-advisory', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params),
@@ -604,7 +686,7 @@ export async function sendNegotiationMessage(params: {
   dealReady: boolean;
   timestamp: string;
 }> {
-  const res = await fetch('/api/negotiation/respond', {
+  const res = await apiFetch('/api/negotiation/respond', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(params),

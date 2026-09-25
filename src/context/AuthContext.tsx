@@ -98,6 +98,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     try {
       localStorage.removeItem('kisansetu_authenticated');
       localStorage.removeItem('kisansetu_user');
+      localStorage.removeItem('kisansetu_session_token');
       localStorage.removeItem('kisansetu_user_role');
     } catch {}
   };

@@ -26,6 +26,7 @@ import { useAuth } from '../../context/AuthContext.js';
 import { useLanguage } from '../../context/LanguageContext.js';
 import { UserRole, UserProfile } from '../../types.js';
 import { registerUserAccount, loginUserAccount } from '../../services/api.js';
+import { InfoHint } from '../common/InfoHint.js';
 
 export const AuthPage: React.FC = () => {
   const { loginAsUser } = useAuth();
@@ -100,12 +101,12 @@ export const AuthPage: React.FC = () => {
     }
   > = {
     FARMER: {
-      title: 'Farmer (शेतकरी)',
+      title: 'Farmer',
       mrTitle: 'शेतकरी बांधव',
-      subtitle: 'Transparent mandi rates, true net profit realization & 100% secured escrow payment directly to bank account.',
+      subtitle: 'Market prices, buyer matching and bank payment records.',
       icon: User,
       color: 'from-emerald-700 to-emerald-900',
-      badgeText: '7/12 Land Record Verified',
+      badgeText: 'Market and produce',
       demoUser: {
         id: 'user-farmer-1',
         name: 'Ramesh Balasaheb Patil',
@@ -124,12 +125,12 @@ export const AuthPage: React.FC = () => {
       },
     },
     FPO: {
-      title: 'FPO / FPC (शेतकरी उत्पादक संस्था)',
+      title: 'FPO / FPC',
       mrTitle: 'शेतकरी उत्पादक संस्था',
-      subtitle: 'Aggregate harvest from member smallholders, negotiate institutional contracts & pool bulk logistics.',
+      subtitle: 'Combine member produce and sell in larger lots.',
       icon: Building2,
       color: 'from-blue-700 to-blue-900',
-      badgeText: 'MCA Registered FPO (SFAC)',
+      badgeText: 'Aggregation workspace',
       demoUser: {
         id: 'user-fpo-1',
         name: 'Sahyadri Farmers Producer Co. Ltd.',
@@ -148,12 +149,12 @@ export const AuthPage: React.FC = () => {
       },
     },
     BUYER: {
-      title: 'Institutional Buyer (खरेदीदार)',
+      title: 'Buyer',
       mrTitle: 'संस्थात्मक खरेदीदार / प्रक्रियादार',
-      subtitle: 'Post direct procurement demands, review assayed lots with photos, and lock trade with escrow protection.',
+      subtitle: 'Post demand, review lots and record payment terms.',
       icon: Briefcase,
       color: 'from-purple-700 to-purple-900',
-      badgeText: 'GSTIN & APMC Direct Buyer Verified',
+      badgeText: 'Demand and offers',
       demoUser: {
         id: 'user-buyer-1',
         name: 'Mahyco AgriFoods & Fresh Sourcing',
@@ -172,12 +173,12 @@ export const AuthPage: React.FC = () => {
       },
     },
     LOGISTICS: {
-      title: 'Logistics Provider (कृषी वाहतूकदार)',
+      title: 'Logistics Provider',
       mrTitle: 'कृषी माल वाहतूकदार / चालक',
-      subtitle: 'Receive verified agricultural produce pickup jobs, automated Google Routes distance freight & transparent driver acceptance.',
+      subtitle: 'Accept pickup jobs and update dispatch status.',
       icon: Truck,
       color: 'from-amber-700 to-amber-900',
-      badgeText: 'Vahan Commercial Permit Verified',
+      badgeText: 'Pickup and delivery',
       demoUser: {
         id: 'user-logistics-1',
         name: 'Maharashtra Kisan Express Cold Logistics',
@@ -196,12 +197,12 @@ export const AuthPage: React.FC = () => {
       },
     },
     ADMIN: {
-      title: 'APMC / Admin (शासकीय नियामक)',
+      title: 'APMC / Admin',
       mrTitle: 'शासकीय APMC प्रशासक',
-      subtitle: 'Market committee oversight, statutory MSP floor adherence, data audit ledger & conciliation tribunal.',
+      subtitle: 'Review users, transactions and audit records.',
       icon: ShieldCheck,
       color: 'from-slate-700 to-slate-900',
-      badgeText: 'MSAMB Officer Credential',
+      badgeText: 'Audit workspace',
       demoUser: {
         id: 'user-admin-1',
         name: 'Sunil Jagtap (Deputy Director - Market Intelligence)',
@@ -222,6 +223,20 @@ export const AuthPage: React.FC = () => {
   };
 
   const currentRoleConfig = roleConfigs[selectedRole];
+  const marathiRoleNames: Record<UserRole, string> = {
+    FARMER: 'शेतकरी',
+    FPO: 'शेतकरी उत्पादक संस्था',
+    BUYER: 'खरेदीदार',
+    LOGISTICS: 'वाहतूकदार',
+    ADMIN: 'प्रशासक',
+  };
+  const marathiRoleDescriptions: Record<UserRole, string> = {
+    FARMER: 'बाजारभाव पहा, खरेदीदार शोधा आणि पेमेंट नोंदवा.',
+    FPO: 'सभासदांचा शेतमाल एकत्र करून विक्री करा.',
+    BUYER: 'मागणी नोंदवा, लॉट तपासा आणि पेमेंट नोंदवा.',
+    LOGISTICS: 'वाहतूक कामे स्वीकारा आणि पाठवणीची स्थिती अपडेट करा.',
+    ADMIN: 'वापरकर्ते, व्यवहार आणि नोंदी तपासा.',
+  };
 
   // Quick 1-Click Persona Login
   const handleQuickDemo = (r: UserRole) => {
@@ -238,21 +253,13 @@ export const AuthPage: React.FC = () => {
 
     if (authMode === 'LOGIN') {
       try {
-        const res = await loginUserAccount(mobileOrEmail.trim() || currentRoleConfig.demoUser.phone, selectedRole);
+        const res = await loginUserAccount(mobileOrEmail.trim() || currentRoleConfig.demoUser.phone, selectedRole, password);
         setSubmittedMessage(`Welcome back! Successfully logged in as ${res.user.name}.`);
         setTimeout(() => {
           loginAsUser(res.user);
         }, 500);
-      } catch {
-        const demo = currentRoleConfig.demoUser;
-        const loggedUser: UserProfile = {
-          ...demo,
-          phone: mobileOrEmail.trim() || demo.phone,
-        };
-        setSubmittedMessage(`Welcome back! Successfully logged in as ${demo.name}.`);
-        setTimeout(() => {
-          loginAsUser(loggedUser);
-        }, 500);
+      } catch (err: any) {
+        setErrorMessage(err?.message || 'Login failed. Please check your details and try again.');
       }
     } else {
       // Role-specific Registration
@@ -327,22 +334,19 @@ export const AuthPage: React.FC = () => {
       }
 
       try {
-        const res = await registerUserAccount(newProfile);
+        const res = await registerUserAccount({ ...newProfile, securityPin: password });
         setSubmittedMessage(`Registration completed for ${res.user.name} (${selectedRole}). Redirecting to portal...`);
         setTimeout(() => {
           loginAsUser(res.user);
         }, 500);
-      } catch {
-        setSubmittedMessage(`Registration completed for ${newProfile.name} (${selectedRole}). Redirecting to portal...`);
-        setTimeout(() => {
-          loginAsUser(newProfile);
-        }, 500);
+      } catch (err: any) {
+        setErrorMessage(err?.message || 'Registration failed. Please try again.');
       }
     }
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-900 via-slate-800 to-slate-950 text-slate-100 flex flex-col justify-between selection:bg-emerald-500 selection:text-white">
+    <div className="auth-page-shell min-h-screen bg-gradient-to-b from-slate-900 via-slate-800 to-slate-950 text-slate-100 flex flex-col justify-between selection:bg-emerald-500 selection:text-white">
       {/* Top Header */}
       <header className="border-b border-slate-700/60 bg-slate-900/80 backdrop-blur-md sticky top-0 z-20">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between">
@@ -360,23 +364,12 @@ export const AuthPage: React.FC = () => {
                 </span>
               </div>
               <p className="text-[11px] text-slate-400 hidden sm:block">
-                Maharashtra Transparent Agri-Marketing & Escrow Direct Trading Portal
+                Maharashtra Transparent Agri-Marketing & Direct Trading Portal
               </p>
             </div>
           </div>
 
           <div className="flex items-center gap-2 sm:gap-3">
-            {/* Quick 1-Click Launch Button in Top Header */}
-            <button
-              type="button"
-              onClick={() => handleQuickDemo('FARMER')}
-              className="px-3 py-1.5 rounded-xl bg-gradient-to-r from-emerald-500 to-teal-500 hover:from-emerald-400 hover:to-teal-400 text-white font-bold text-xs shadow-sm flex items-center gap-1.5 transition-all cursor-pointer active:scale-95"
-              title="1-Click Login as Farmer"
-            >
-              <Sparkles className="w-3.5 h-3.5" />
-              <span>{language === 'mr' ? '१-क्लिक शेतकरी लॉगिन ⚡' : '1-Click Login ⚡'}</span>
-            </button>
-
             {/* Language Selector */}
             <div className="flex items-center bg-slate-800 p-0.5 rounded-xl border border-slate-700 text-xs">
               <button
@@ -403,27 +396,30 @@ export const AuthPage: React.FC = () => {
       </header>
 
       {/* Main Authentication Flow Container */}
-      <main className="flex-1 max-w-5xl w-full mx-auto px-4 sm:px-6 py-8 flex flex-col justify-center">
+      <main className="auth-page-main flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-10 py-8 flex flex-col justify-center">
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 items-start">
           {/* Left Column: Purpose & Persona Selector */}
-          <div className="lg:col-span-5 space-y-5">
+          <div className="auth-hero-panel lg:col-span-5 space-y-5">
             <div>
               <span className="text-xs font-bold uppercase tracking-wider text-emerald-400 flex items-center gap-1.5 mb-1.5">
                 <ShieldCheck className="w-4 h-4 text-emerald-400" />
-                Authorized Stakeholder Gateway
+                {language === 'mr' ? 'अधिकृत वापरकर्ता प्रवेश' : 'KisanSetu Login'}
               </span>
               <h1 className="text-2xl sm:text-3xl font-bold font-serif text-white tracking-tight">
                 {authMode === 'LOGIN' ? 'Access KisanSetu Portal' : 'Register Your Profile'}
               </h1>
-              <p className="text-xs sm:text-sm text-slate-300 mt-2 leading-relaxed">
-                Connect directly with Maharashtra APMC mandis, verified institutional buyers, FPO aggregation clusters, and KisanSetu Agri-Transport providers.
-              </p>
+              <div className="mt-2 flex items-start gap-2 text-xs sm:text-sm text-slate-300 leading-relaxed">
+                <span>{language === 'mr' ? 'आपली भूमिका निवडा आणि किसानसेतू सुरू करा.' : 'Choose your role and continue to KisanSetu.'}</span>
+                <InfoHint title={language === 'mr' ? 'अधिक माहिती' : 'More information'}>
+                  {language === 'mr' ? 'बाजारभाव, खरेदीदार, FPO आणि वाहतूक यांची माहिती एका ठिकाणी मिळवा.' : 'View market prices, buyers, FPO aggregation and transport in one place.'}
+                </InfoHint>
+              </div>
             </div>
 
             {/* Role Selection Tabs */}
             <div className="space-y-2">
               <label className="block text-xs font-bold uppercase tracking-wider text-slate-400">
-                {language === 'mr' ? 'आपली भूमिका निवडा (Select Your Role)' : '1. Select Your Role / Stakeholder Profile'}
+                {language === 'mr' ? 'आपली भूमिका निवडा' : 'Select your role'}
               </label>
 
               <div className="grid grid-cols-1 gap-2">
@@ -440,7 +436,7 @@ export const AuthPage: React.FC = () => {
                         setSubmittedMessage(null);
                         setErrorMessage(null);
                       }}
-                      className={`w-full p-3.5 rounded-2xl text-left border transition-all cursor-pointer flex items-center justify-between ${
+                      className={`auth-role-card w-full p-3.5 rounded-2xl text-left border transition-all cursor-pointer flex items-center justify-between ${
                         isSelected
                           ? 'bg-slate-800/90 border-emerald-500 shadow-md ring-1 ring-emerald-500/50 text-white'
                           : 'bg-slate-900/60 border-slate-700/80 hover:bg-slate-800/60 text-slate-300'
@@ -455,8 +451,8 @@ export const AuthPage: React.FC = () => {
                           <Icon className="w-5 h-5" />
                         </div>
                         <div>
-                          <div className="text-xs sm:text-sm font-bold">{cfg.title}</div>
-                          <div className="text-[11px] text-slate-400">{cfg.badgeText}</div>
+                          <div className="text-xs sm:text-sm font-bold">{language === 'mr' ? marathiRoleNames[r] : cfg.title}</div>
+                          <div className="text-[11px] text-slate-400">{language === 'mr' ? 'प्रोफाइल' : cfg.badgeText}</div>
                         </div>
                       </div>
                       <ChevronRight
@@ -468,21 +464,24 @@ export const AuthPage: React.FC = () => {
               </div>
             </div>
 
-            {/* Quick 1-Click One-Touch Role Login Cards */}
-            <div className="p-4 rounded-2xl bg-gradient-to-br from-emerald-950/80 to-slate-900 border border-emerald-500/40 text-xs space-y-3 shadow-lg">
+            {/* Demo access is available without crowding the main login screen. */}
+            <details className="group rounded-2xl border border-emerald-500/40 bg-gradient-to-br from-emerald-950/80 to-slate-900 text-xs shadow-lg">
+              <summary className="flex cursor-pointer list-none items-center justify-between p-4 font-bold text-emerald-300">
+                <span className="flex items-center gap-1.5"><Sparkles className="w-4 h-4 text-emerald-400" />{language === 'mr' ? 'डेमो लॉगिन' : 'Demo login'}</span>
+                <span className="text-slate-400 group-open:rotate-180 transition-transform">⌄</span>
+              </summary>
+              <div className="space-y-3 px-4 pb-4">
               <div className="flex items-center justify-between">
                 <span className="font-bold text-emerald-300 flex items-center gap-1.5 text-xs">
                   <Sparkles className="w-4 h-4 text-emerald-400" />
-                  {language === 'mr' ? '१-क्लिक झटपट लॉगिन (One-Click Login)' : 'One-Click Instant Login'}
+                  {language === 'mr' ? 'एका क्लिकमध्ये लॉगिन' : 'One-click login'}
                 </span>
                 <span className="text-[10px] bg-emerald-500/20 text-emerald-300 px-2 py-0.5 rounded-full font-mono font-bold">
                   Instant Demo
                 </span>
               </div>
               <p className="text-[11px] text-slate-300">
-                {language === 'mr'
-                  ? 'कोणताही पासवर्ड न टाकता एका क्लिकमध्ये थेट डॅशबोर्डवर जा:'
-                  : 'Select any role below to launch the verified dashboard with zero credentials:'}
+                  {language === 'mr' ? 'भूमिका निवडा आणि डेमो सुरू करा.' : 'Choose a role to open the demo dashboard.'}
               </p>
 
               <div className="grid grid-cols-2 gap-2 pt-1">
@@ -523,11 +522,12 @@ export const AuthPage: React.FC = () => {
                 <span>⚡ {language === 'mr' ? `${currentRoleConfig.title.split(' ')[0]} म्हणून १-क्लिक लॉगिन` : `1-Click Login as ${currentRoleConfig.title.split(' ')[0]}`}</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
-            </div>
+              </div>
+            </details>
           </div>
 
           {/* Right Column: Interactive Login / Register Form */}
-          <div className="lg:col-span-7 bg-slate-900/90 border border-slate-700 rounded-3xl p-6 sm:p-8 shadow-2xl backdrop-blur-md">
+          <div className="auth-form-panel lg:col-span-7 bg-slate-900/90 border border-slate-700 rounded-3xl p-6 sm:p-8 shadow-2xl backdrop-blur-md">
             {/* Mode Switcher Tabs */}
             <div className="flex items-center p-1 bg-slate-800 rounded-2xl mb-6 border border-slate-700/80">
               <button
@@ -564,11 +564,11 @@ export const AuthPage: React.FC = () => {
                 <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">
                   Active Persona
                 </span>
-                <h3 className="text-base font-bold text-white font-serif">{currentRoleConfig.title}</h3>
-                <p className="text-[11px] text-slate-400 mt-0.5">{currentRoleConfig.subtitle}</p>
+                <h3 className="text-base font-bold text-white font-serif">{language === 'mr' ? marathiRoleNames[selectedRole] : currentRoleConfig.title}</h3>
+                <p className="text-[11px] text-slate-400 mt-0.5">{language === 'mr' ? marathiRoleDescriptions[selectedRole] : currentRoleConfig.subtitle}</p>
               </div>
               <span className="text-xs px-2.5 py-1 rounded-full bg-slate-800 text-emerald-400 border border-slate-700 font-mono shrink-0">
-                {currentRoleConfig.badgeText}
+                {language === 'mr' ? 'प्रोफाइल' : currentRoleConfig.badgeText}
               </span>
             </div>
 
@@ -989,8 +989,8 @@ export const AuthPage: React.FC = () => {
                 </>
               )}
 
-              {/* Submit CTA and One-Click Login Row */}
-              <div className="flex flex-col sm:flex-row items-center gap-3 mt-5">
+              {/* Primary authentication action */}
+              <div className="flex flex-col items-center gap-3 mt-5">
                 <button
                   type="submit"
                   className="w-full sm:flex-1 py-3.5 rounded-xl bg-gradient-to-r from-emerald-600 to-emerald-700 hover:from-emerald-500 hover:to-emerald-600 text-white font-bold text-sm shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer"
@@ -1003,14 +1003,6 @@ export const AuthPage: React.FC = () => {
                   <ArrowRight className="w-4 h-4" />
                 </button>
 
-                <button
-                  type="button"
-                  onClick={() => handleQuickDemo(selectedRole)}
-                  className="w-full sm:w-auto px-5 py-3.5 rounded-xl bg-slate-800 hover:bg-slate-750 border border-emerald-500/50 hover:border-emerald-400 text-emerald-300 hover:text-white font-bold text-xs shadow-md transition-all flex items-center justify-center gap-2 cursor-pointer whitespace-nowrap active:scale-95"
-                >
-                  <Sparkles className="w-4 h-4 text-emerald-400" />
-                  <span>⚡ {language === 'mr' ? '१-क्लिक थेट लॉगिन' : 'One-Click Instant Login'}</span>
-                </button>
               </div>
             </form>
 
@@ -1018,7 +1010,7 @@ export const AuthPage: React.FC = () => {
             <div className="mt-6 pt-4 border-t border-slate-800 flex flex-col sm:flex-row items-center justify-between text-[11px] text-slate-400 gap-2">
               <span className="flex items-center gap-1.5 text-emerald-400 font-medium">
                 <ShieldCheck className="w-4 h-4 text-emerald-500" />
-                100% Escrow Bank Protection & APMC Conciliation Rules
+                Bank Payment Records & APMC Conciliation Rules
               </span>
               <span>Maharashtra Agri Trade Gateway</span>
             </div>

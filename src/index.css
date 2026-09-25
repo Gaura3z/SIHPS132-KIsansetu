@@ -1,1 +1,200 @@
 @import "tailwindcss";
+
+html,
+body,
+#root {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.safe-area-bottom {
+  padding-bottom: max(0.375rem, env(safe-area-inset-bottom));
+}
+
+.auth-hero-panel {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 1.25rem;
+  border-radius: 1.5rem;
+  background: linear-gradient(145deg, rgb(15 23 42 / 0.96), rgb(6 78 59 / 0.94));
+  box-shadow: 0 20px 45px rgb(2 6 23 / 0.25);
+}
+
+.auth-page-shell {
+  background: linear-gradient(135deg, #071426 0%, #0f2f35 48%, #064e3b 100%);
+}
+
+.auth-form-panel {
+  background: rgb(255 255 255 / 0.96) !important;
+  color: #0f172a;
+  border-color: rgb(226 232 240 / 0.95) !important;
+}
+
+.auth-form-panel .text-white,
+.auth-form-panel .text-slate-100,
+.auth-form-panel .text-slate-200,
+.auth-form-panel .text-slate-300 {
+  color: #0f172a !important;
+}
+
+.auth-form-panel .text-slate-400 {
+  color: #64748b !important;
+}
+
+.auth-form-panel .bg-slate-800,
+.auth-form-panel .bg-slate-800\/90,
+.auth-form-panel .bg-slate-900\/90 {
+  background-color: #f1f5f9 !important;
+}
+
+.auth-form-panel .border-slate-700,
+.auth-form-panel .border-slate-700\/80 {
+  border-color: #cbd5e1 !important;
+}
+
+.auth-form-panel input,
+.auth-form-panel select {
+  color: #0f172a !important;
+  background-color: #f8fafc !important;
+  border-color: #cbd5e1 !important;
+}
+
+.auth-role-card {
+  background: rgb(15 23 42 / 0.7);
+  backdrop-filter: blur(8px);
+}
+
+.auth-hero-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: linear-gradient(180deg, rgb(2 6 23 / 0.7), rgb(2 6 23 / 0.88));
+}
+
+.auth-hero-panel > * {
+  position: relative;
+  z-index: 1;
+}
+
+/* Small-screen layout rules shared by every workspace page. */
+@media (max-width: 640px) {
+  body {
+    font-size: 14px;
+  }
+
+  #root,
+  main {
+    min-width: 0;
+    width: 100%;
+  }
+
+  main {
+    overflow-x: clip;
+  }
+
+  h1 {
+    font-size: 1.35rem !important;
+    line-height: 1.25 !important;
+  }
+
+  h2 {
+    font-size: 1.15rem !important;
+    line-height: 1.3 !important;
+  }
+
+  input,
+  select,
+  textarea,
+  button {
+    max-width: 100%;
+  }
+
+  .mobile-page-header {
+    align-items: stretch;
+  }
+
+  .mobile-page-header > button {
+    width: 100%;
+    justify-content: center;
+  }
+
+  .lot-card {
+    min-width: 0;
+    overflow: hidden;
+    padding: 1rem !important;
+  }
+
+  .lot-card .lot-detail-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .lot-card .lot-value {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .lot-card .lot-location {
+    min-width: 0;
+    max-width: 100%;
+  }
+
+  .auth-page-main {
+    padding: 1rem !important;
+  }
+
+  .auth-page-shell {
+    background: linear-gradient(160deg, #071426 0%, #0f2f35 54%, #064e3b 100%);
+  }
+
+  .auth-hero-panel {
+    padding: 1rem;
+  }
+
+  .auth-form-panel {
+    margin-top: 0.5rem;
+  }
+
+  .auth-form-panel {
+    border-radius: 1.25rem !important;
+    padding: 1rem !important;
+  }
+
+  .auth-role-title {
+    overflow-wrap: anywhere;
+  }
+
+  .workflow-stepper {
+    padding: 0.75rem !important;
+  }
+
+  .workflow-stepper .step-title {
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .mobile-card-content {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+
+  .dashboard-step-description {
+    display: none;
+  }
+
+  .auth-demo-label {
+    display: none;
+  }
+
+  .auth-demo-top {
+    padding: 0.5rem !important;
+  }
+
+  .grid > * {
+    min-width: 0;
+  }
+}

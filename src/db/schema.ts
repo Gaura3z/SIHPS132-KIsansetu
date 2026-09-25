@@ -69,6 +69,22 @@ export const fpos = pgTable('fpos', {
 });
 
 // ----------------------------------------------------
+// 3B. FPO AGGREGATION BATCHES
+// ----------------------------------------------------
+export const aggregationBatches = pgTable('aggregation_batches', {
+  id: text('id').primaryKey(),
+  fpoId: text('fpo_id').references(() => users.id).notNull(),
+  fpoName: text('fpo_name').notNull(),
+  crop: text('crop').notNull(),
+  grade: text('grade').notNull(),
+  totalQuantityQuintals: numeric('total_quantity_quintals').notNull(),
+  lotIds: jsonb('lot_ids').$type<string[]>().notNull(),
+  memberLots: jsonb('member_lots').$type<Array<{ lotId: string; farmerId: string; farmerName: string; quantityQuintals: number }>>().notNull(),
+  status: text('status').default('ALLOCATED').notNull(),
+  createdAt: timestamp('created_at').defaultNow(),
+});
+
+// ----------------------------------------------------
 // 4. BUYER PROFILES TABLE
 // ----------------------------------------------------
 export const buyerProfiles = pgTable('buyer_profiles', {

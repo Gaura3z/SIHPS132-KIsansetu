@@ -33,9 +33,12 @@ import { StatCard } from '../common/StatCard.js';
 import { Badge } from '../common/Badge.js';
 import { ProvenanceBadge } from '../common/ProvenanceBadge.js';
 import { LocalizedWeatherForecast } from './LocalizedWeatherForecast.js';
+import { InfoHint } from '../common/InfoHint.js';
+import { useLanguage } from '../../context/LanguageContext.js';
 
 export const FarmerDashboard: React.FC = () => {
   const { user, setActiveTab, setAssistantModalOpen, weather } = useAuth();
+  const { language } = useLanguage();
   const [lots, setLots] = useState<ProduceLot[]>([]);
   const [deals, setDeals] = useState<TransactionDeal[]>([]);
   const [offers, setOffers] = useState<DealOffer[]>([]);
@@ -46,10 +49,11 @@ export const FarmerDashboard: React.FC = () => {
   useEffect(() => {
     async function loadData() {
       try {
+        const farmerId = user?.id || 'user-farmer-1';
         const [lotsData, dealsData, offersData] = await Promise.all([
-          fetchProduceLots('user-farmer-1'),
-          fetchDeals('user-farmer-1'),
-          fetchOffers('user-farmer-1'),
+          fetchProduceLots(farmerId),
+          fetchDeals(farmerId),
+          fetchOffers(farmerId),
         ]);
         setLots(lotsData);
         setDeals(dealsData);
@@ -70,12 +74,12 @@ export const FarmerDashboard: React.FC = () => {
       }
     }
     loadData();
-  }, []);
+  }, [user?.id]);
 
   const activeLotCount = lots.filter((l) => l.status === 'AVAILABLE' || l.status === 'MATCHED').length;
   const pendingOffersCount = offers.filter((o) => o.status === 'PENDING').length;
-  const totalInEscrow = deals
-    .filter((d) => d.payment.status === 'ESCROW_FUNDED')
+  const totalPaymentConfirmed = deals
+    .filter((d) => d.payment.status === 'PAYMENT_CONFIRMED')
     .reduce((acc, d) => acc + d.totalDealAmount, 0);
 
   return (
@@ -85,19 +89,18 @@ export const FarmerDashboard: React.FC = () => {
         <div className="relative z-10 flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div>
             <div className="flex items-center gap-2 mb-2 flex-wrap">
-              <span className="bg-emerald-600/60 border border-emerald-400/30 text-emerald-100 text-xs font-semibold px-2.5 py-0.5 rounded-full">
-                7/12 Land Record: Survey #142/2A • Dindori, Nashik
-              </span>
-              <span className="bg-amber-400/20 text-amber-200 border border-amber-300/30 text-xs font-semibold px-2.5 py-0.5 rounded-full flex items-center gap-1">
-                <ShieldCheck className="w-3.5 h-3.5 text-amber-300" />
-                Sahyadri FPC Member #SFPC-8821
+              <span className="bg-emerald-600/60 border border-emerald-400/30 text-emerald-100 text-xs font-semibold px-2.5 py-0.5 rounded-full flex items-center gap-1">
+                <ShieldCheck className="w-3.5 h-3.5 text-emerald-200" />
+                {user?.verified
+                  ? language === 'mr' ? 'प्रोफाइल तपासली' : 'Profile verified'
+                  : language === 'mr' ? 'तपासणी बाकी' : 'Verification pending'}
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold font-serif tracking-tight text-white">
-              सस्नेह नमस्कार, {user?.name || 'Ramesh Patil'}!
+              {language === 'mr' ? 'नमस्कार' : 'Good morning'}, {user?.name || 'Ramesh Patil'}!
             </h1>
-            <p className="text-emerald-100/90 text-xs sm:text-sm mt-1 max-w-2xl leading-relaxed">
-              Transparent market linkages, real APMC mandi observations, direct institutional buyers, and guaranteed escrow settlement.
+            <p className="hidden sm:block text-emerald-100/90 text-xs sm:text-sm mt-1 max-w-2xl leading-relaxed">
+              {language === 'mr' ? 'आजच्या विक्रीसाठी तुमचा सोपा आराखडा.' : "Here is your selling plan for today."}
             </p>
           </div>
 
@@ -107,13 +110,13 @@ export const FarmerDashboard: React.FC = () => {
               className="px-4 py-2.5 rounded-xl bg-white text-emerald-900 hover:bg-emerald-50 text-xs font-bold transition-all shadow-sm flex items-center gap-2"
             >
               <Sparkles className="w-4 h-4 text-emerald-600" />
-              <span>शेतकरी AI सहायक सुरू करा</span>
+              <span>{language === 'mr' ? 'किसानसेतू सहाय्यक' : 'KisanSetu Assistant'}</span>
             </button>
             <button
               onClick={() => setActiveTab('lots')}
               className="px-4 py-2.5 rounded-xl bg-emerald-600/80 hover:bg-emerald-600 border border-emerald-400/40 text-white text-xs font-bold transition-all shadow-sm"
             >
-              + Add Produce Lot
+              {language === 'mr' ? '+ शेतमाल जोडा' : '+ Add produce lot'}
             </button>
           </div>
         </div>
@@ -128,10 +131,29 @@ export const FarmerDashboard: React.FC = () => {
               <span className="text-emerald-300 font-mono">(Rain risk: {weather.precipitationRiskPct}%)</span>
             </div>
             <div className="text-[11px] text-emerald-200 truncate max-w-xl">
-              🌾 <span className="font-medium">Agromet Note:</span> {weather.agrometAdvisory}
+              🌾 <span className="font-medium">Weather note:</span> {weather.agrometAdvisory}
             </div>
           </div>
         )}
+      </div>
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
+        <button onClick={() => setActiveTab('lots')} className="rounded-xl bg-emerald-700 px-3 py-3 text-left text-xs font-bold text-white shadow-sm hover:bg-emerald-800">
+          <PackageCheck className="mb-1 h-4 w-4" />
+          {language === 'mr' ? 'शेतमाल जोडा' : 'Add produce'}
+        </button>
+        <button onClick={() => setActiveTab('net-realisation')} className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-3 text-left text-xs font-bold text-emerald-900 hover:bg-emerald-100">
+          <Scale className="mb-1 h-4 w-4" />
+          {language === 'mr' ? 'सर्वोत्तम पर्याय' : 'Best selling option'}
+        </button>
+        <button onClick={() => setActiveTab('offers')} className="rounded-xl border border-slate-200 bg-white px-3 py-3 text-left text-xs font-bold text-slate-800 hover:border-emerald-300">
+          <Search className="mb-1 h-4 w-4 text-emerald-700" />
+          {language === 'mr' ? 'खरेदीदार प्रस्ताव' : 'Buyer offers'}
+        </button>
+        <button onClick={() => setActiveTab('deals')} className="rounded-xl border border-slate-200 bg-white px-3 py-3 text-left text-xs font-bold text-slate-800 hover:border-emerald-300">
+          <FileCheck2 className="mb-1 h-4 w-4 text-emerald-700" />
+          {language === 'mr' ? 'माझा सौदा' : 'Track my deal'}
+        </button>
       </div>
 
       {/* 4 Simple Selling Steps Guide for Farmers */}
@@ -142,10 +164,13 @@ export const FarmerDashboard: React.FC = () => {
               ४
             </span>
             <div>
-              <h2 className="text-sm sm:text-base font-bold text-slate-900 font-serif">
-                शेतमाल विक्रीचा सोपा मार्ग (How to Sell in 4 Steps)
-              </h2>
-              <p className="text-xs text-slate-500">
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm sm:text-base font-bold text-slate-900 font-serif">
+                  शेतमाल विक्रीचा सोपा मार्ग
+                </h2>
+                <InfoHint title="अधिक माहिती">या पाच पायऱ्यांमधून शेतमाल विक्रीची प्रक्रिया पूर्ण करा.</InfoHint>
+              </div>
+              <p className="hidden sm:block text-xs text-slate-500">
                 कोणत्याही संभ्रमाशिवाय, एका पाठोपाठ एक पायरी पूर्ण करा
               </p>
             </div>
@@ -177,7 +202,7 @@ export const FarmerDashboard: React.FC = () => {
               <h3 className="font-bold text-xs sm:text-sm text-slate-900 mb-1">
                 आजचे बाजारभाव व हवामान
               </h3>
-              <p className="text-[11px] text-slate-600 leading-relaxed">
+              <p className="dashboard-step-description text-[11px] text-slate-600 leading-relaxed">
                 महाराष्ट्र एपीएमसीचे आजचे थेट दर, सरकारी हमीभाव (MSP) व पावसाचा अंदाज तपासा.
               </p>
             </div>
@@ -202,7 +227,7 @@ export const FarmerDashboard: React.FC = () => {
               <h3 className="font-bold text-xs sm:text-sm text-slate-900 mb-1">
                 कुठे जास्त नफा मिळेल?
               </h3>
-              <p className="text-[11px] text-slate-600 leading-relaxed">
+              <p className="dashboard-step-description text-[11px] text-slate-600 leading-relaxed">
                 वाहतूक, कमिशन व वजन वजा जाता प्रत्यक्ष हातात येणारा निव्वळ नफा (Top 3 पर्याय) तपासा.
               </p>
             </div>
@@ -227,7 +252,7 @@ export const FarmerDashboard: React.FC = () => {
               <h3 className="font-bold text-xs sm:text-sm text-slate-900 mb-1">
                 शेतमाल विक्री व खरेदीदार
               </h3>
-              <p className="text-[11px] text-slate-600 leading-relaxed">
+              <p className="dashboard-step-description text-[11px] text-slate-600 leading-relaxed">
                 आपल्या शेतमालाची नोंद करा आणि थेट सत्यापित संस्थात्मक खरेदीदारांकडून बोली मिळवा.
               </p>
             </div>
@@ -250,10 +275,10 @@ export const FarmerDashboard: React.FC = () => {
                 <FileCheck2 className="w-4 h-4 text-emerald-600" />
               </div>
               <h3 className="font-bold text-xs sm:text-sm text-slate-900 mb-1">
-                सौदा व एस्क्रो पेमेंट
+                सौदा व बँक पेमेंट
               </h3>
-              <p className="text-[11px] text-slate-600 leading-relaxed">
-                डिजिटल सौदा पक्का करा, भौतिक तपासणी पूर्ण करा आणि एस्क्रो खात्यातून १००% पेमेंट सुरक्षित करा.
+              <p className="dashboard-step-description text-[11px] text-slate-600 leading-relaxed">
+                डिजिटल सौदा पक्का करा, भौतिक तपासणी पूर्ण करा आणि बँक पेमेंटची नोंद करा.
               </p>
             </div>
             <div className="mt-3 text-xs font-bold text-emerald-700 flex items-center gap-1 group-hover:translate-x-0.5 transition-transform">
@@ -277,7 +302,7 @@ export const FarmerDashboard: React.FC = () => {
               <h3 className="font-bold text-xs sm:text-sm text-slate-900 mb-1">
                 किसानसेतू शेतमाल वाहतूक
               </h3>
-              <p className="text-[11px] text-slate-600 leading-relaxed">
+              <p className="dashboard-step-description text-[11px] text-slate-600 leading-relaxed">
                 शेतातून थेट पिकअपसाठी उपलब्ध चालक शोधा, गुगल नकाशे भाडे तपासा व ओटीपीने गाडी मार्गस्थ करा.
               </p>
             </div>
@@ -318,9 +343,9 @@ export const FarmerDashboard: React.FC = () => {
           badgeVariant="amber"
         />
         <StatCard
-          label="Guaranteed in Escrow"
-          value={`₹${totalInEscrow.toLocaleString()}`}
-          subvalue="ICICI Bank Escrow Safe"
+          label="Payment Confirmed"
+          value={`₹${totalPaymentConfirmed.toLocaleString()}`}
+          subvalue="Normal bank payment record"
           icon={ShieldCheck}
           badgeText="Zero Payment Risk"
           badgeVariant="blue"
@@ -429,12 +454,12 @@ export const FarmerDashboard: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <Scale className="w-4 h-4 text-slate-700" />
                   <span className="text-xs font-bold uppercase tracking-wider text-slate-800">
-                    All Evaluated Selling Avenues ({recommendations.length} Options Ranked)
+                    Selling options ({recommendations.length})
                   </span>
                 </div>
-                <span className="text-[11px] text-slate-400">
-                  Ranked deterministically by Net Realisation Per Quintal
-                </span>
+                <InfoHint title="How this is calculated">
+                  Options compare expected selling price after estimated transport, market charges and storage costs.
+                </InfoHint>
               </div>
 
               <div className="overflow-x-auto border border-slate-200 rounded-xl">
@@ -545,7 +570,7 @@ export const FarmerDashboard: React.FC = () => {
           <div className="flex items-center justify-between pb-4 border-b border-slate-100">
             <div>
               <h3 className="font-bold text-base text-slate-900 font-serif">My Produce Lots</h3>
-              <p className="text-xs text-slate-500">Self-declared and verified produce lots</p>
+              <p className="text-xs text-slate-500">Your listed produce</p>
             </div>
             <button
               onClick={() => setActiveTab('lots')}
@@ -594,12 +619,12 @@ export const FarmerDashboard: React.FC = () => {
           </div>
         </div>
 
-        {/* Active Deals & Escrow State Tracking */}
+        {/* Active Deals & Payment State Tracking */}
         <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs">
           <div className="flex items-center justify-between pb-4 border-b border-slate-100">
             <div>
               <h3 className="font-bold text-base text-slate-900 font-serif">Deal Lifecycle Tracking</h3>
-              <p className="text-xs text-slate-500">Atomic states from verification to escrow release</p>
+              <p className="text-xs text-slate-500">Track your sale and bank payment</p>
             </div>
             <button
               onClick={() => setActiveTab('deals')}
@@ -640,7 +665,7 @@ export const FarmerDashboard: React.FC = () => {
                   <div className="flex justify-between text-[10px] text-slate-500">
                     <span>Assay & Offer</span>
                     <span>Inspection</span>
-                    <span>Escrow Funded</span>
+                    <span>Payment Confirmed</span>
                     <span>Delivered</span>
                   </div>
                   <div className="h-1.5 w-full bg-slate-200 rounded-full overflow-hidden">
@@ -663,7 +688,7 @@ export const FarmerDashboard: React.FC = () => {
                 </div>
 
                 <div className="flex items-center justify-between pt-2 text-[11px] text-slate-500 border-t border-slate-200/60">
-                  <span>Escrow: {deal.payment.status}</span>
+                  <span>Payment: {deal.payment.status}</span>
                   <span className="text-emerald-700 font-semibold cursor-pointer hover:underline" onClick={() => setActiveTab('deals')}>
                     Open Contract & Transition →
                   </span>

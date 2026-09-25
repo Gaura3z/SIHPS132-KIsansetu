@@ -3,6 +3,7 @@ import { db, isDbConfigured } from '../../src/db/index.ts';
 import {
   buyerDemands,
   buyerProfiles,
+  aggregationBatches,
   dealStatusHistory,
   deals,
   farmerProfiles,
@@ -32,19 +33,26 @@ import {
   TransactionDeal,
   UserProfile,
   UserRole,
+  AggregationBatch,
 } from '../../src/types.js';
+import { loadLocalCollection, saveLocalStore } from './localStore.js';
+import { setUserPin, validatePin, verifyUserPin } from './authService.js';
 
 // ==========================================
 // IN-MEMORY DATA STORE (Zero-Latency Fallback)
 // Ensures full functionality when PostgreSQL is offline
 // ==========================================
-const inMemoryUsers: UserProfile[] = Object.values(DEMO_USERS);
-const inMemoryProduceLots: ProduceLot[] = JSON.parse(JSON.stringify(INITIAL_PRODUCE_LOTS));
-const inMemoryBuyerDemands: any[] = JSON.parse(JSON.stringify(INITIAL_BUYER_DEMANDS));
-const inMemoryOffers: any[] = JSON.parse(JSON.stringify(INITIAL_OFFERS));
-const inMemoryDeals: TransactionDeal[] = JSON.parse(JSON.stringify(INITIAL_DEALS));
+const inMemoryUsers: UserProfile[] = loadLocalCollection('users', Object.values(DEMO_USERS));
+Object.values(DEMO_USERS).forEach((demoUser) => {
+  if (!inMemoryUsers.some((user) => user.id === demoUser.id)) inMemoryUsers.push(demoUser);
+});
+const inMemoryProduceLots: ProduceLot[] = loadLocalCollection('produceLots', INITIAL_PRODUCE_LOTS);
+const inMemoryBuyerDemands: any[] = loadLocalCollection('buyerDemands', INITIAL_BUYER_DEMANDS);
+const inMemoryOffers: any[] = loadLocalCollection('offers', INITIAL_OFFERS);
+const inMemoryDeals: TransactionDeal[] = loadLocalCollection('deals', INITIAL_DEALS);
+const inMemoryAggregationBatches: AggregationBatch[] = loadLocalCollection('aggregationBatches', []);
 
-const inMemoryGrievances: GrievanceCase[] = [
+const inMemoryGrievances: GrievanceCase[] = loadLocalCollection('grievances', [
   {
     id: 'griev-2026-0041',
     caseNumber: 'MH-GRIEV-2026-0041',
@@ -109,9 +117,9 @@ const inMemoryGrievances: GrievanceCase[] = [
       arbitratorSignature: 'Dr. S. Kulkarni (JDA / MSAMB)',
     },
   },
-];
+]);
 
-const inMemoryStorageRequests: StorageBookingRequest[] = [
+const inMemoryStorageRequests: StorageBookingRequest[] = loadLocalCollection('storageRequests', [
   {
     id: 'KS-STOR-2026-00142',
     warehouseId: 'mswc-wh-1402',
@@ -139,9 +147,9 @@ const inMemoryStorageRequests: StorageBookingRequest[] = [
     createdAt: new Date().toISOString(),
     updatedAt: new Date().toISOString(),
   },
-];
+]);
 
-const inMemoryTransactions: any[] = [
+const inMemoryTransactions: any[] = loadLocalCollection('transactions', [
   {
     id: 'tx-init-deal-1',
     dealId: 'deal-1',
@@ -166,13 +174,122 @@ const inMemoryTransactions: any[] = [
     description: 'Initial deal KS-2026-MH-1029 allocated 40 Qtl produce.',
     createdAt: new Date().toISOString(),
   },
-];
+]);
+
+function persistLocalData() {
+  if (isDbConfigured && db) return;
+  saveLocalStore({
+    users: inMemoryUsers,
+    produceLots: inMemoryProduceLots,
+    buyerDemands: inMemoryBuyerDemands,
+    offers: inMemoryOffers,
+    deals: inMemoryDeals,
+    grievances: inMemoryGrievances,
+    storageRequests: inMemoryStorageRequests,
+    transactions: inMemoryTransactions,
+    aggregationBatches: inMemoryAggregationBatches,
+  });
+}
+
+export async function getAggregationBatches(fpoId?: string): Promise<AggregationBatch[]> {
+  if (isDbConfigured && db) {
+    try {
+      const rows = await db.select().from(aggregationBatches);
+      return rows
+        .filter((row: any) => !fpoId || row.fpoId === fpoId)
+        .map((row: any) => ({ ...row, totalQuantityQuintals: Number(row.totalQuantityQuintals), createdAt: row.createdAt?.toISOString?.() || new Date().toISOString() }));
+    } catch {
+      // Fall through to local compatibility mode when the optional table has not been migrated yet.
+    }
+  }
+  return fpoId ? inMemoryAggregationBatches.filter((batch) => batch.fpoId === fpoId) : [...inMemoryAggregationBatches];
+}
+
+export async function createAggregationBatch(lotIds: string[], actorUser: UserProfile): Promise<AggregationBatch> {
+  if (!['FPO', 'ADMIN'].includes(actorUser.role)) throw new Error('Only an FPO can create an aggregation batch.');
+  const selectedLots = lotIds.map((id) => inMemoryProduceLots.find((lot) => lot.id === id)).filter(Boolean) as ProduceLot[];
+  if (selectedLots.length !== lotIds.length || selectedLots.length === 0) throw new Error('Select valid available farmer lots.');
+  if (selectedLots.some((lot) => lot.quantityQuintals <= 0 || lot.status === 'SOLD' || lot.status === 'IN_DEAL')) {
+    throw new Error('One or more selected lots are no longer available. Refresh and try again.');
+  }
+  const crop = selectedLots[0].crop;
+  const grade = selectedLots[0].grade;
+  if (selectedLots.some((lot) => lot.crop !== crop || lot.grade !== grade)) throw new Error('Batch lots must have the same crop and grade.');
+  const batch: AggregationBatch = {
+    id: `agg-${Date.now()}`,
+    fpoId: actorUser.id,
+    fpoName: actorUser.businessName || actorUser.fpoName || actorUser.name,
+    crop,
+    grade,
+    totalQuantityQuintals: selectedLots.reduce((sum, lot) => sum + lot.quantityQuintals, 0),
+    lotIds: selectedLots.map((lot) => lot.id),
+    memberLots: selectedLots.map((lot) => ({ lotId: lot.id, farmerId: lot.farmerId, farmerName: lot.farmerName, quantityQuintals: lot.quantityQuintals })),
+    status: 'ALLOCATED',
+    createdAt: new Date().toISOString(),
+  };
+  selectedLots.forEach((lot) => {
+    lot.allocatedQuantityQuintals = (lot.allocatedQuantityQuintals || 0) + lot.quantityQuintals;
+    lot.quantityQuintals = 0;
+    lot.status = 'MATCHED';
+  });
+  inMemoryAggregationBatches.unshift(batch);
+  if (isDbConfigured && db) {
+    try {
+      await db.insert(aggregationBatches).values({
+        id: batch.id,
+        fpoId: batch.fpoId,
+        fpoName: batch.fpoName,
+        crop: batch.crop,
+        grade: batch.grade,
+        totalQuantityQuintals: String(batch.totalQuantityQuintals),
+        lotIds: batch.lotIds,
+        memberLots: batch.memberLots,
+        status: batch.status,
+      }).onConflictDoNothing();
+    } catch (error) {
+      console.warn('[DB] Aggregation table is not migrated; batch retained in local compatibility store.', error);
+    }
+  }
+  inMemoryTransactions.unshift({
+    id: `tx-aggregation-${Date.now()}`,
+    transactionType: 'FPO_AGGREGATION_ALLOCATED',
+    quantityChangeQuintals: String(batch.totalQuantityQuintals),
+    remainingLotQuantityQuintals: '0',
+    initiatedBy: actorUser.name,
+    description: `Persisted FPO aggregation batch ${batch.id} created from ${batch.lotIds.length} member lots.`,
+    createdAt: new Date().toISOString(),
+  });
+  persistLocalData();
+  return batch;
+}
+
+export function resetDemoData(): Record<string, number> {
+  inMemoryUsers.splice(0, inMemoryUsers.length, ...Object.values(DEMO_USERS));
+  inMemoryProduceLots.splice(0, inMemoryProduceLots.length, ...JSON.parse(JSON.stringify(INITIAL_PRODUCE_LOTS)));
+  inMemoryBuyerDemands.splice(0, inMemoryBuyerDemands.length, ...JSON.parse(JSON.stringify(INITIAL_BUYER_DEMANDS)));
+  inMemoryOffers.splice(0, inMemoryOffers.length, ...JSON.parse(JSON.stringify(INITIAL_OFFERS)));
+  inMemoryDeals.splice(0, inMemoryDeals.length, ...JSON.parse(JSON.stringify(INITIAL_DEALS)));
+  inMemoryAggregationBatches.splice(0);
+  inMemoryTransactions.splice(0);
+  persistLocalData();
+  return {
+    users: inMemoryUsers.length,
+    produceLots: inMemoryProduceLots.length,
+    buyerDemands: inMemoryBuyerDemands.length,
+    offers: inMemoryOffers.length,
+    deals: inMemoryDeals.length,
+    aggregationBatches: inMemoryAggregationBatches.length,
+  };
+}
 
 /**
  * Seeds initial mock data into Cloud SQL PostgreSQL if database is empty.
  */
 export async function seedInitialDataIfEmpty() {
   if (!isDbConfigured || !db) {
+    // Local mode starts from the bundled demo snapshot only once, then keeps
+    // all subsequent changes in .data/kisansetu.local.json.
+    persistLocalData();
     console.log('[In-Memory] Database running in memory with demo datasets.');
     return;
   }
@@ -362,6 +479,35 @@ export async function seedInitialDataIfEmpty() {
 
     // 6. Seed Deals & Status History
     for (const deal of INITIAL_DEALS) {
+      // Some presentation deals use historical lot IDs that are not part of
+      // the three editable local lots. Create a lightweight inventory record
+      // before inserting those deals so PostgreSQL foreign keys remain valid.
+      const referencedLot = await db.select({ id: produceLots.id }).from(produceLots).where(eq(produceLots.id, deal.lotId)).limit(1);
+      if (referencedLot.length === 0) {
+        await db.insert(produceLots).values({
+          id: deal.lotId,
+          farmerId: deal.farmerId,
+          farmerName: deal.farmerName,
+          farmerPhone: undefined,
+          crop: deal.crop,
+          variety: deal.variety,
+          grade: deal.grade,
+          initialQuantityQuintals: String(deal.agreedQuantityQuintals),
+          availableQuantityQuintals: '0',
+          allocatedQuantityQuintals: '0',
+          soldQuantityQuintals: String(deal.currentState === 'COMPLETED' ? deal.agreedQuantityQuintals : 0),
+          expectedPricePerQtl: String(deal.agreedPricePerQtl),
+          harvestDate: new Date().toISOString().slice(0, 10),
+          moisturePercentage: '0',
+          packagingType: 'Bulk Loose',
+          storageLocationType: 'Field Yard',
+          district: 'Maharashtra',
+          taluka: 'Demo',
+          village: 'Presentation Demo',
+          coordinates: { lat: 19.076, lng: 73.0 },
+          status: deal.currentState === 'COMPLETED' ? 'SOLD' : 'IN_DEAL',
+        }).onConflictDoNothing();
+      }
       await db.insert(deals).values({
         id: deal.id,
         dealNumber: deal.dealNumber,
@@ -416,10 +562,18 @@ export async function seedInitialDataIfEmpty() {
     }
 
     // 7. Seed Grievances
-    await db.insert(grievances).values(inMemoryGrievances as any).onConflictDoNothing();
+    await db.insert(grievances).values(inMemoryGrievances.map((item) => ({
+      ...item,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    })) as any).onConflictDoNothing();
 
     // 8. Seed Storage Requests
-    await db.insert(storageRequests).values(inMemoryStorageRequests as any).onConflictDoNothing();
+    await db.insert(storageRequests).values(inMemoryStorageRequests.map((item) => ({
+      ...item,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    })) as any).onConflictDoNothing();
 
     console.log('[DB] Seeding completed successfully.');
   } catch (err) {
@@ -486,6 +640,10 @@ export async function getUserById(id: string): Promise<UserProfile | null> {
 }
 
 export async function registerUser(profile: Partial<UserProfile>): Promise<UserProfile> {
+  if (profile.role === 'ADMIN') {
+    throw new Error('Administrator accounts cannot be self-registered. Use an approved government onboarding process.');
+  }
+  validatePin(profile.securityPin);
   const uniqueId = profile.id || `user-${(profile.role || 'farmer').toLowerCase()}-${Date.now().toString().slice(-6)}`;
   const newUser: UserProfile = {
     id: uniqueId,
@@ -504,6 +662,7 @@ export async function registerUser(profile: Partial<UserProfile>): Promise<UserP
     verified: true,
     rating: 5.0,
   };
+  setUserPin(uniqueId, profile.securityPin!);
 
   // Upsert in memory
   const existingIdx = inMemoryUsers.findIndex((u) => u.id === newUser.id || (u.phone && u.phone === newUser.phone));
@@ -512,6 +671,7 @@ export async function registerUser(profile: Partial<UserProfile>): Promise<UserP
   } else {
     inMemoryUsers.unshift(newUser);
   }
+  persistLocalData();
 
   // Persist in Cloud SQL PostgreSQL if active
   if (isDbConfigured && db) {
@@ -569,24 +729,65 @@ export async function registerUser(profile: Partial<UserProfile>): Promise<UserP
   return newUser;
 }
 
-export async function loginUser(phoneOrEmail: string, preferredRole?: UserRole): Promise<UserProfile> {
+export async function loginUser(phoneOrEmail: string, preferredRole?: UserRole, securityPin?: string): Promise<UserProfile> {
   const cleanInput = (phoneOrEmail || '').trim().toLowerCase();
+  if (!cleanInput) throw new Error('Mobile number or email is required.');
   
   // Find match in in-memory
   let match = inMemoryUsers.find(
     (u) =>
-      (u.phone && u.phone.toLowerCase().includes(cleanInput)) ||
-      (u.email && u.email.toLowerCase().includes(cleanInput)) ||
-      (u.name && u.name.toLowerCase().includes(cleanInput))
+      (!preferredRole || u.role === preferredRole) &&
+      (
+        (u.phone && u.phone.toLowerCase().includes(cleanInput)) ||
+        (u.email && u.email.toLowerCase().includes(cleanInput)) ||
+        (u.name && u.name.toLowerCase().includes(cleanInput))
+      )
   );
 
-  if (!match && preferredRole) {
-    const demo = DEMO_USERS[preferredRole.toLowerCase()] || DEMO_USERS['farmer'];
-    match = { ...demo, phone: phoneOrEmail || demo.phone };
-    inMemoryUsers.unshift(match);
+  if (!match && isDbConfigured && db) {
+    const rows = await db.select().from(users);
+    const row = rows.find((u: any) =>
+      (!preferredRole || u.role === preferredRole) &&
+      ((u.phone && u.phone.toLowerCase().includes(cleanInput)) ||
+        (u.email && u.email.toLowerCase().includes(cleanInput)) ||
+        (u.name && u.name.toLowerCase().includes(cleanInput)))
+    );
+    if (row) {
+      const dbMatch = await getUserById(row.id);
+      if (dbMatch) match = dbMatch;
+    }
   }
 
-  return match || DEMO_USERS['farmer'];
+  if (!match) {
+    throw new Error('No registered account found for those credentials and selected role.');
+  }
+
+  if (!verifyUserPin(match.id, securityPin || '')) throw new Error('Invalid security PIN.');
+
+  return match;
+}
+
+export async function updateUserProfile(userId: string, patch: Partial<UserProfile>): Promise<UserProfile> {
+  const index = inMemoryUsers.findIndex((user) => user.id === userId);
+  if (index < 0) throw new Error('User profile not found.');
+  const nextUser = { ...inMemoryUsers[index], ...patch, id: userId, securityPin: undefined };
+  inMemoryUsers[index] = nextUser;
+  persistLocalData();
+  if (isDbConfigured && db) {
+    await db.update(users).set({
+      name: nextUser.name,
+      phone: nextUser.phone,
+      email: nextUser.email,
+      district: nextUser.district,
+      villageOrCity: nextUser.villageOrCity,
+      businessName: nextUser.businessName,
+      verificationDocId: nextUser.verificationDocId,
+      fpoName: nextUser.fpoName,
+      coordinates: nextUser.coordinates,
+      updatedAt: new Date(),
+    }).where(eq(users.id, userId));
+  }
+  return nextUser;
 }
 
 
@@ -727,6 +928,7 @@ export async function createProduceLot(data: Partial<ProduceLot>, actorUser: Use
   };
 
   inMemoryProduceLots.unshift(newLot);
+  persistLocalData();
 
   if (isDbConfigured && db) {
     try {
@@ -779,6 +981,7 @@ export async function deleteProduceLot(id: string): Promise<boolean> {
   const idx = inMemoryProduceLots.findIndex((l) => l.id === id);
   if (idx !== -1) {
     inMemoryProduceLots.splice(idx, 1);
+    persistLocalData();
   }
 
   if (isDbConfigured && db) {
@@ -871,6 +1074,7 @@ export async function createBuyerDemand(body: any, actorUser: UserProfile) {
   };
 
   inMemoryBuyerDemands.unshift(newDemand);
+  persistLocalData();
 
   if (isDbConfigured && db) {
     try {
@@ -997,6 +1201,7 @@ export async function createOffer(body: any, actorUser: UserProfile) {
   if (memoryLot && memoryLot.status === 'AVAILABLE') {
     memoryLot.status = 'OFFER_RECEIVED';
   }
+  persistLocalData();
 
   if (isDbConfigured && db) {
     try {
@@ -1020,6 +1225,32 @@ export async function createOffer(body: any, actorUser: UserProfile) {
   return newOffer;
 }
 
+export async function rejectOffer(offerId: string): Promise<any> {
+  const memoryOffer = inMemoryOffers.find((offer) => offer.id === offerId);
+  if (!memoryOffer && isDbConfigured && db) {
+    const rows = await db.select().from(offers).where(eq(offers.id, offerId)).limit(1);
+    if (rows.length === 0) throw new Error(`Offer ${offerId} not found`);
+    if (rows[0].status === 'ACCEPTED') throw new Error('Accepted offers cannot be rejected');
+    await db.update(offers).set({ status: 'REJECTED' }).where(eq(offers.id, offerId));
+    await db.update(produceLots).set({ status: 'AVAILABLE' }).where(eq(produceLots.id, rows[0].lotId));
+    return { ...rows[0], status: 'REJECTED' };
+  }
+  if (!memoryOffer) throw new Error(`Offer ${offerId} not found`);
+  if (memoryOffer.status === 'ACCEPTED') throw new Error('Accepted offers cannot be rejected');
+
+  memoryOffer.status = 'REJECTED';
+  const memoryLot = inMemoryProduceLots.find((lot) => lot.id === memoryOffer.lotId);
+  if (memoryLot && memoryLot.status === 'OFFER_RECEIVED') memoryLot.status = 'AVAILABLE';
+  persistLocalData();
+
+  if (isDbConfigured && db) {
+    await db.update(offers).set({ status: 'REJECTED' }).where(eq(offers.id, offerId));
+    await db.update(produceLots).set({ status: 'AVAILABLE' }).where(eq(produceLots.id, memoryOffer.lotId));
+  }
+
+  return memoryOffer;
+}
+
 // ----------------------------------------------------
 // ATOMIC QUANTITY ALLOCATION TRANSACTION (ZERO OVERSELLING)
 // ----------------------------------------------------
@@ -1031,7 +1262,7 @@ export async function acceptOfferWithAtomicAllocation(
   // If Cloud SQL is connected, run real PostgreSQL transaction
   if (isDbConfigured && db) {
     try {
-      return await db.transaction(async (tx: any) => {
+      await db.transaction(async (tx: any) => {
         const offerRows = await tx.select().from(offers).where(eq(offers.id, offerId)).limit(1);
         if (offerRows.length === 0) {
           throw new Error(`Offer ${offerId} not found`);
@@ -1080,7 +1311,6 @@ export async function acceptOfferWithAtomicAllocation(
 
         const dealId = `deal-ksetu-${Date.now()}`;
         const dealNumber = `KS-2026-MH-${Math.floor(1000 + Math.random() * 9000)}`;
-        const escrowRef = `ESCROW-ICICI-${Date.now().toString().slice(-6)}`;
 
         const newDealValues = {
           id: dealId,
@@ -1101,7 +1331,6 @@ export async function acceptOfferWithAtomicAllocation(
           totalDealAmount: String(totalAmount),
           currentState: 'OFFER_ACCEPTED',
           paymentStatus: 'PENDING',
-          escrowAccountRef: escrowRef,
           amountHeld: '0',
         };
 
@@ -1153,8 +1382,7 @@ export async function acceptOfferWithAtomicAllocation(
           ],
           payment: {
             status: 'PENDING',
-            escrowAccountRef: escrowRef,
-            amountHeld: 0,
+            bankTransferReference: undefined,
             updatedAt: new Date().toISOString(),
           },
           createdAt: new Date().toISOString(),
@@ -1200,7 +1428,6 @@ export async function acceptOfferWithAtomicAllocation(
 
   const dealId = `deal-ksetu-${Date.now()}`;
   const dealNumber = `KS-2026-MH-${Math.floor(1000 + Math.random() * 9000)}`;
-  const escrowRef = `ESCROW-ICICI-${Date.now().toString().slice(-6)}`;
 
   const createdDeal: TransactionDeal = {
     id: dealId,
@@ -1229,8 +1456,7 @@ export async function acceptOfferWithAtomicAllocation(
     ],
     payment: {
       status: 'PENDING',
-      escrowAccountRef: escrowRef,
-      amountHeld: 0,
+      bankTransferReference: undefined,
       updatedAt: new Date().toISOString(),
     },
     createdAt: new Date().toISOString(),
@@ -1251,6 +1477,7 @@ export async function acceptOfferWithAtomicAllocation(
     description: `Atomically allocated ${requestedQty} Qtl for deal ${dealNumber}. Remaining lot stock: ${newAvailable} Qtl.`,
     createdAt: new Date().toISOString(),
   });
+  persistLocalData();
 
   return { offer, deal: createdDeal };
 }
@@ -1311,7 +1538,7 @@ export async function getDeals(farmerId?: string, buyerId?: string): Promise<Tra
         ],
         payment: {
           status: (d.paymentStatus as any) || 'PENDING',
-          escrowAccountRef: d.escrowAccountRef || 'ESCROW-ICICI-DEMO',
+          bankTransferReference: undefined,
           amountHeld: Number(d.amountHeld) || 0,
           updatedAt: d.updatedAt ? d.updatedAt.toISOString() : new Date().toISOString(),
         },
@@ -1346,6 +1573,51 @@ export async function transitionDealLifecycle(
   body: any,
   actorUser: UserProfile
 ): Promise<TransactionDeal> {
+  const allowedTransitions: Record<string, string[]> = {
+    OFFER_ACCEPTED: ['PHYSICAL_VERIFICATION', 'DISPUTED'],
+    PHYSICAL_VERIFICATION: ['VERIFICATION_PASSED', 'DISPUTED'],
+    VERIFICATION_PASSED: ['VERIFICATION_PASSED', 'DEAL_CONFIRMED', 'DISPUTED'],
+    DEAL_CONFIRMED: ['DEAL_CONFIRMED', 'LOGISTICS_COORDINATED', 'DISPUTED'],
+    LOGISTICS_COORDINATED: ['LOGISTICS_COORDINATED', 'DISPATCHED', 'DISPUTED'],
+    DISPATCHED: ['DELIVERED', 'DISPUTED'],
+    DELIVERED: ['DELIVERED', 'PAYMENT_INITIATED', 'COMPLETED', 'DISPUTED'],
+    PAYMENT_INITIATED: ['PAYMENT_INITIATED', 'COMPLETED', 'DISPUTED'],
+    COMPLETED: [],
+    DISPUTED: [],
+  };
+
+  const currentForAuth = await getDealById(dealId);
+  if (!currentForAuth) throw new Error('Deal not found');
+  if (actorUser.role === 'ADMIN' && nextState !== 'DISPUTED') {
+    throw new Error('Admin accounts are read-only for operational deal actions.');
+  }
+  if (actorUser.role !== 'ADMIN') {
+    const ownsDeal = actorUser.role === 'FARMER' && actorUser.id === currentForAuth.farmerId
+      || actorUser.role === 'BUYER' && actorUser.id === currentForAuth.buyerId
+      || actorUser.role === 'LOGISTICS' && (currentForAuth.logisticsBooking?.providerId === actorUser.id
+        || actorUser.id === 'user-logistics-1' && currentForAuth.logisticsBooking?.providerId?.startsWith('opt-'));
+    if (!ownsDeal) throw new Error('This account is not a participant in the deal.');
+    const permitted =
+      (nextState === 'PHYSICAL_VERIFICATION' || nextState === 'VERIFICATION_PASSED') && actorUser.role === 'BUYER' ||
+      nextState === 'VERIFICATION_PASSED' && (body.farmerSignature && actorUser.role === 'FARMER' || body.buyerSignature && actorUser.role === 'BUYER') ||
+      nextState === 'DEAL_CONFIRMED' && (actorUser.role === 'FARMER' || actorUser.role === 'BUYER') ||
+      nextState === 'LOGISTICS_COORDINATED' && (actorUser.role === 'FARMER' || actorUser.role === 'LOGISTICS') ||
+      nextState === 'DISPATCHED' && (actorUser.role === 'FARMER' || actorUser.role === 'LOGISTICS') ||
+      nextState === 'DELIVERED' && actorUser.role === 'BUYER' ||
+      nextState === 'PAYMENT_INITIATED' && actorUser.role === 'BUYER' ||
+      nextState === 'COMPLETED' && actorUser.role === 'FARMER';
+    if (!permitted) throw new Error(`The ${actorUser.role.toLowerCase()} role cannot perform this deal step.`);
+  }
+  if (nextState === 'DELIVERED' && !body.weighbridgeReceipt) {
+    throw new Error('Only a buyer receiving-yard weighbridge receipt can mark a deal delivered.');
+  }
+  if (nextState === 'COMPLETED') {
+    const settlement = body.settlementApproval || currentForAuth.settlementApproval || {};
+    if (!(settlement.paymentInitiated?.approved && settlement.paymentReceived?.approved)) {
+      throw new Error('Buyer bank payment and farmer receipt confirmation are required before completion.');
+    }
+  }
+
   // Try PostgreSQL if configured
   if (isDbConfigured && db) {
     try {
@@ -1353,6 +1625,10 @@ export async function transitionDealLifecycle(
         const existingDeals = await tx.select().from(deals).where(eq(deals.id, dealId)).limit(1);
         if (existingDeals.length > 0) {
           const deal = existingDeals[0];
+          if (!allowedTransitions[deal.currentState]?.includes(nextState)) {
+            throw new Error(`Invalid deal transition: ${deal.currentState} -> ${nextState}`);
+          }
+          const settlementApproval = body.settlementApproval || deal.settlementApproval || {};
           const allocatedQty = Number(deal.allocatedQuantityQuintals);
           const actorDesc = body.actor || `${actorUser.name} (${actorUser.role})`;
           const notesDesc = body.notes || `Transitioned deal to ${nextState}`;
@@ -1360,9 +1636,9 @@ export async function transitionDealLifecycle(
           let newPaymentStatus = deal.paymentStatus;
           let newAmountHeld = deal.amountHeld;
 
-          if (nextState === 'VERIFICATION_PASSED' || nextState === 'DEAL_CONFIRMED' || nextState === 'PAYMENT_ESCROW_INITIATED') {
-            newPaymentStatus = 'ESCROW_FUNDED';
-            newAmountHeld = deal.totalDealAmount;
+          if (nextState === 'PAYMENT_INITIATED') {
+            newPaymentStatus = 'PAYMENT_INITIATED';
+            newAmountHeld = 0;
           } else if (nextState === 'COMPLETED') {
             newPaymentStatus = 'RELEASED_TO_FARMER';
             await tx.execute(sql`
@@ -1400,10 +1676,14 @@ export async function transitionDealLifecycle(
             payload: body,
           });
 
-          const updated = await getDealById(dealId);
-          if (updated) return updated;
+          // Read after the transaction commits below; a separate connection
+          // cannot reliably see this uncommitted update from inside the tx.
+          return true;
         }
       });
+      const updated = await getDealById(dealId);
+      if (!updated) throw new Error(`Deal ${dealId} could not be reloaded after transition`);
+      return updated as TransactionDeal;
     } catch (e) {
       console.warn('[DB] transitionDealLifecycle fallback to memory:', e);
     }
@@ -1413,15 +1693,18 @@ export async function transitionDealLifecycle(
   const deal = inMemoryDeals.find((d) => d.id === dealId);
   if (!deal) throw new Error('Deal not found');
 
+  if (!allowedTransitions[deal.currentState]?.includes(nextState)) {
+    throw new Error(`Invalid deal transition: ${deal.currentState} -> ${nextState}`);
+  }
   const allocatedQty = Number(deal.agreedQuantityQuintals);
   const actorDesc = body.actor || `${actorUser.name} (${actorUser.role})`;
   const notesDesc = body.notes || `Transitioned deal to ${nextState}`;
 
   deal.currentState = nextState;
 
-  if (nextState === 'VERIFICATION_PASSED' || nextState === 'DEAL_CONFIRMED' || nextState === 'PAYMENT_ESCROW_INITIATED') {
-    deal.payment.status = 'ESCROW_FUNDED';
-    deal.payment.amountHeld = deal.totalDealAmount;
+  if (nextState === 'PAYMENT_INITIATED') {
+    deal.payment.status = 'PAYMENT_CONFIRMED';
+    deal.payment.amountHeld = 0;
   } else if (nextState === 'COMPLETED') {
     deal.payment.status = 'RELEASED_TO_FARMER';
     const lot = inMemoryProduceLots.find((l) => l.id === deal.lotId);
@@ -1480,6 +1763,7 @@ export async function transitionDealLifecycle(
     notes: notesDesc,
   });
   deal.updatedAt = new Date().toISOString();
+  persistLocalData();
 
   return deal;
 }
@@ -1555,6 +1839,7 @@ export async function createGrievance(data: any, actorUser: UserProfile): Promis
   };
 
   inMemoryGrievances.unshift(newRecord);
+  persistLocalData();
 
   if (isDbConfigured && db) {
     try {
@@ -1607,6 +1892,7 @@ export async function resolveGrievance(id: string, body: any): Promise<Grievance
   if (item) {
     item.status = 'RESOLVED';
     item.resolution = resolution;
+    persistLocalData();
   }
 
   if (isDbConfigured && db) {
@@ -1703,6 +1989,7 @@ export async function createStorageRequest(record: any): Promise<StorageBookingR
   };
 
   inMemoryStorageRequests.unshift(newRequest);
+  persistLocalData();
 
   if (isDbConfigured && db) {
     try {

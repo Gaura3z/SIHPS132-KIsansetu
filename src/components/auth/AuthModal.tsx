@@ -12,7 +12,8 @@ import {
   Sparkles,
   FileText,
   MapPin,
-  ChevronRight
+  ChevronRight,
+  AlertCircle
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.js';
 import { UserRole, UserProfile } from '../../types.js';
@@ -31,6 +32,7 @@ export const AuthModal: React.FC = () => {
   const [district, setDistrict] = useState('Latur');
   const [licenseOrDoc, setLicenseOrDoc] = useState('');
   const [submittedMessage, setSubmittedMessage] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   if (!isAuthModalOpen) return null;
 
@@ -48,7 +50,7 @@ export const AuthModal: React.FC = () => {
     FARMER: {
       title: 'Farmer (Producer)',
       mrTitle: 'शेतकरी बांधव',
-      desc: 'Sell verified harvest lots, access live mandi rates & guaranteed 100% Escrow payment',
+      desc: 'Sell harvest lots, access live mandi rates & record normal bank payments',
       icon: User,
       color: 'emerald',
       demoUser: {
@@ -91,7 +93,7 @@ export const AuthModal: React.FC = () => {
     BUYER: {
       title: 'Institutional Buyer / Processor',
       mrTitle: 'संस्थात्मक खरेदीदार / प्रक्रिया उद्योग',
-      desc: 'Post direct procurement demands, inspect digital quality assay & fund secure escrow',
+      desc: 'Post direct procurement demands, inspect digital quality assay & record payment terms',
       icon: Building2,
       color: 'purple',
       demoUser: {
@@ -135,7 +137,7 @@ export const AuthModal: React.FC = () => {
     ADMIN: {
       title: 'Government APMC Mandi Admin',
       mrTitle: 'शासकीय APMC प्रशासक / नियंत्रक',
-      desc: 'Monitor statutory MSP compliance, APMC auction logs, dispute tribunal & escrow health',
+      desc: 'Monitor statutory MSP compliance, APMC auction logs, dispute tribunal & payment records',
       icon: ShieldCheck,
       color: 'slate',
       demoUser: {
@@ -165,23 +167,16 @@ export const AuthModal: React.FC = () => {
 
   const handleFormSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    setErrorMessage(null);
     if (authMode === 'LOGIN') {
       try {
-        const res = await loginUserAccount(phoneOrEmail || currentRoleMeta.demoUser.phone, selectedRole);
+        const res = await loginUserAccount(phoneOrEmail || currentRoleMeta.demoUser.phone, selectedRole, passwordOrOtp);
         setSubmittedMessage(`Welcome back! Logged in as ${res.user.name} (${res.user.role}).`);
         setTimeout(() => {
           loginAsUser(res.user);
         }, 500);
-      } catch {
-        const demo = currentRoleMeta.demoUser;
-        const customUser: UserProfile = {
-          ...demo,
-          phone: phoneOrEmail || demo.phone,
-        };
-        setSubmittedMessage(`Welcome back! Logged in as ${demo.name} (${selectedRole}).`);
-        setTimeout(() => {
-          loginAsUser(customUser);
-        }, 500);
+      } catch (err: any) {
+        setErrorMessage(err?.message || 'Login failed. Please check your details and try again.');
       }
     } else {
       // Register
@@ -202,16 +197,13 @@ export const AuthModal: React.FC = () => {
       };
 
       try {
-        const res = await registerUserAccount(customUser);
+        const res = await registerUserAccount({ ...customUser, securityPin: passwordOrOtp });
         setSubmittedMessage(`Registration successful! Verified account created for ${res.user.name}.`);
         setTimeout(() => {
           loginAsUser(res.user);
         }, 500);
-      } catch {
-        setSubmittedMessage(`Registration successful! Verified account created for ${customUser.name}.`);
-        setTimeout(() => {
-          loginAsUser(customUser);
-        }, 500);
+      } catch (err: any) {
+        setErrorMessage(err?.message || 'Registration failed. Please try again.');
       }
     }
   };
@@ -320,6 +312,13 @@ export const AuthModal: React.FC = () => {
               New Registration (नवीन नोंदणी)
             </button>
           </div>
+
+          {errorMessage && (
+            <div className="mb-4 p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs font-semibold flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{errorMessage}</span>
+            </div>
+          )}
 
           {submittedMessage ? (
             <div className="p-4 rounded-2xl bg-emerald-100 text-emerald-900 text-center font-bold text-sm flex items-center justify-center gap-2">
@@ -454,7 +453,7 @@ export const AuthModal: React.FC = () => {
           <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-[11px] text-slate-500">
             <span className="flex items-center gap-1 font-medium text-emerald-800">
               <ShieldCheck className="w-3.5 h-3.5 text-emerald-600" />
-              Bank Escrow Protected & UIDAI Aadhaar Verified
+              Prototype verification & bank-payment tracking
             </span>
             <span>Maharashtra Mandi Direct Trade</span>
           </div>

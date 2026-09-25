@@ -290,23 +290,21 @@ export const BuyerDashboard: React.FC = () => {
   // Dual Settlement Handling from Buyer View
   const handleBuyerApproveSettlement = async (deal: TransactionDeal) => {
     try {
-      const utrRef = `UTR-2026-MH-${Math.floor(Math.random() * 90000 + 10000)}`;
       const updatedApproval = {
         ...deal.settlementApproval,
         buyerReleased: {
           approved: true,
           approvedAt: new Date().toISOString(),
           actorName: user?.businessName || user?.name || 'Mahyco AgriFoods Pvt. Ltd.',
-          utrRef,
-          notes: 'Destination weighbridge verified. 100% Escrow payout authorized to farmer bank.',
+          notes: 'Destination weighbridge verified. Buyer marked the normal bank payment for processing.',
         },
       };
 
       const isFarmerAlsoApproved = !!deal.settlementApproval?.farmerReceived?.approved;
       const nextState: DealLifecycleState = isFarmerAlsoApproved ? 'COMPLETED' : 'DELIVERED';
       const notes = isFarmerAlsoApproved
-        ? `Dual-party settlement finalized: Buyer authorized Escrow payout (${utrRef}) and Farmer confirmed bank receipt.`
-        : `Buyer authorized Escrow payout (${utrRef}). Waiting for farmer receipt confirmation.`;
+        ? 'Dual-party settlement finalized: Buyer marked bank payment and Farmer confirmed receipt.'
+        : 'Buyer marked bank payment for processing. Waiting for farmer receipt confirmation.';
 
       await transitionDeal(
         deal.id,
@@ -854,7 +852,7 @@ export const BuyerDashboard: React.FC = () => {
                           {buyerApproved ? (
                             <div className="text-[11px] text-emerald-900 space-y-0.5">
                               <p className="font-semibold">✓ Authorized by {deal.settlementApproval?.buyerReleased?.actorName}</p>
-                              <p className="font-mono text-[10px] text-emerald-700">Ref: {deal.settlementApproval?.buyerReleased?.utrRef}</p>
+                              <p className="text-[10px] text-emerald-700">Bank reference: entered by parties if available</p>
                             </div>
                           ) : (
                             <button
@@ -907,7 +905,7 @@ export const BuyerDashboard: React.FC = () => {
                         <span>Dual-Party Mutual Settlement Completed • ₹{deal.totalDealAmount.toLocaleString()} Disbursed with 0% Middleman Deduction</span>
                       </div>
                       <span className="text-[11px] font-mono text-emerald-700">
-                        {deal.settlementApproval?.buyerReleased?.utrRef || 'UTR-2026-MH-98421'}
+                        {deal.settlementApproval?.buyerReleased?.bankReference || 'Not provided'}
                       </span>
                     </div>
                   )}

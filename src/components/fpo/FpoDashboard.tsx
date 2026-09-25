@@ -14,21 +14,22 @@ import {
   Truck,
   Check,
 } from 'lucide-react';
-import { fetchProduceLots, fetchBuyerDemands } from '../../services/api.js';
-import { BuyerDemand, ProduceLot } from '../../types.js';
+import { fetchProduceLots, fetchBuyerDemands, fetchAggregationBatches, createAggregationBatch } from '../../services/api.js';
+import { AggregationBatch, BuyerDemand, ProduceLot } from '../../types.js';
 import { StatCard } from '../common/StatCard.js';
 import { Badge } from '../common/Badge.js';
 import { useLanguage } from '../../context/LanguageContext.js';
 import { useAuth } from '../../context/AuthContext.js';
 
 export const FpoDashboard: React.FC = () => {
-  const { activeTab, setActiveTab } = useAuth();
+  const { activeTab, setActiveTab, user } = useAuth();
   const { language, formatNumber } = useLanguage();
   const [lots, setLots] = useState<ProduceLot[]>([]);
   const [demands, setDemands] = useState<BuyerDemand[]>([]);
   const [pooledLots, setPooledLots] = useState<string[]>([]);
   const [poolSuccess, setPoolSuccess] = useState<string | null>(null);
   const [activeFpoTab, setActiveFpoTab] = useState<'POOLING' | 'BUYER_CONTRACTS'>('POOLING');
+  const [batches, setBatches] = useState<AggregationBatch[]>([]);
 
   useEffect(() => {
     if (activeTab === 'fpo-demands') {
@@ -39,13 +40,14 @@ export const FpoDashboard: React.FC = () => {
   }, [activeTab]);
 
   useEffect(() => {
-    Promise.all([fetchProduceLots(), fetchBuyerDemands()])
-      .then(([l, d]) => {
+    Promise.all([fetchProduceLots(), fetchBuyerDemands(), fetchAggregationBatches(user?.id)])
+      .then(([l, d, b]) => {
         setLots(l);
         setDemands(d);
+        setBatches(b);
       })
       .catch(console.error);
-  }, []);
+  }, [user?.id]);
 
   const totalAggregatedQtl = lots.reduce((acc, l) => acc + l.quantityQuintals, 0);
 
@@ -59,14 +61,19 @@ export const FpoDashboard: React.FC = () => {
     .filter((l) => pooledLots.includes(l.id))
     .reduce((acc, l) => acc + l.quantityQuintals, 0);
 
-  const handleCreateCollectiveBatch = () => {
+  const handleCreateCollectiveBatch = async () => {
     if (pooledLots.length === 0) return;
-    const batchId = `SFPC-EXP-${new Date().getFullYear()}-${Math.floor(100 + Math.random() * 900)}`;
-    setPoolSuccess(
-      language === 'mr'
-        ? `निवडलेले ${pooledLots.length} शेतकरी लॉट (${selectedTotalQtl} क्विंटल) एकत्रित निर्यात गट ${batchId} मध्ये यशस्वीरीत्या जोडले गेले!`
-        : `Successfully pooled ${pooledLots.length} member farmer lots (${selectedTotalQtl} Qtl) into Collective Contract Batch #${batchId}!`
-    );
+    try {
+      const batch = await createAggregationBatch(pooledLots);
+      setBatches((prev) => [batch, ...prev]);
+      setLots((prev) => prev.filter((lot) => !pooledLots.includes(lot.id)));
+      setPooledLots([]);
+      setPoolSuccess(language === 'mr'
+        ? `बॅच ${batch.id} मध्ये ${batch.totalQuantityQuintals} क्विंटल साठा कायमस्वरूपी नोंदवला.`
+        : `Batch ${batch.id} persisted ${batch.totalQuantityQuintals} Qtl from ${batch.memberLots.length} member lots.`);
+    } catch (error: any) {
+      setPoolSuccess(error.message || 'Could not create the aggregation batch.');
+    }
     setTimeout(() => setPoolSuccess(null), 5000);
   };
 
@@ -113,6 +120,21 @@ export const FpoDashboard: React.FC = () => {
         <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center gap-2 animate-in fade-in">
           <CheckCircle2 className="w-5 h-5 text-emerald-600 shrink-0" />
           <span>{poolSuccess}</span>
+        </div>
+      )}
+
+      {batches.length > 0 && (
+        <div className="bg-white rounded-2xl border border-slate-200/90 p-5 shadow-xs">
+          <h3 className="font-bold text-sm text-slate-900">Persisted aggregation batches</h3>
+          <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+            {batches.slice(0, 6).map((batch) => (
+              <div key={batch.id} className="rounded-xl border border-indigo-100 bg-indigo-50/50 p-3 text-xs">
+                <div className="font-bold text-indigo-900">{batch.id}</div>
+                <div className="text-slate-600 mt-1">{batch.crop} · {batch.grade} · {batch.totalQuantityQuintals} Qtl</div>
+                <div className="text-emerald-700 font-semibold mt-1">{batch.memberLots.length} member lots · {batch.status}</div>
+              </div>
+            ))}
+          </div>
         </div>
       )}
 

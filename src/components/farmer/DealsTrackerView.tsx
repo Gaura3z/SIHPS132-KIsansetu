@@ -14,7 +14,6 @@ import {
   Building2,
   DollarSign,
   History,
-  HelpCircle,
   Check,
   X,
   Scale,
@@ -26,7 +25,7 @@ import {
   Zap,
   ExternalLink
 } from 'lucide-react';
-import { fetchDeals, transitionDeal, fileDealGrievance } from '../../services/api.js';
+import { fetchDeals, transitionDeal, fileDealGrievance, recordBuyerReceipt, confirmContractSignature, initiateBankPayment, confirmBankReceipt } from '../../services/api.js';
 import { DealLifecycleState, TransactionDeal } from '../../types.js';
 import { Badge } from '../common/Badge.js';
 import { useAuth } from '../../context/AuthContext.js';
@@ -38,6 +37,7 @@ import { LogisticsSelectionModal, LogisticsOption } from '../deals/LogisticsSele
 import { TransporterJobAcceptanceModal } from '../deals/TransporterJobAcceptanceModal.js';
 import { BuyerWeighbridgeModal } from '../deals/BuyerWeighbridgeModal.js';
 import { GoogleRouteModal } from '../common/GoogleRouteModal.js';
+import { InfoHint } from '../common/InfoHint.js';
 
 export const DealsTrackerView: React.FC = () => {
   const { user, role, setActiveTab } = useAuth();
@@ -83,8 +83,8 @@ export const DealsTrackerView: React.FC = () => {
   const currentDeal = deals.find((d) => d.id === selectedDealId) || deals[0];
 
   // Dual Approval State & Helper: Both Buyer and Seller must approve before completion
-  const isBuyerApproved = !!currentDeal?.settlementApproval?.buyerReleased?.approved || currentDeal?.currentState === 'COMPLETED';
-  const isSellerApproved = !!currentDeal?.settlementApproval?.farmerReceived?.approved || currentDeal?.currentState === 'COMPLETED';
+  const isBuyerApproved = !!currentDeal?.settlementApproval?.paymentInitiated?.approved || currentDeal?.currentState === 'COMPLETED';
+  const isSellerApproved = !!currentDeal?.settlementApproval?.paymentReceived?.approved || currentDeal?.currentState === 'COMPLETED';
   const isBothApproved = isBuyerApproved && isSellerApproved;
 
   const renderApprovalStatusBadge = (approved: boolean, party: 'Buyer' | 'Seller', size: 'sm' | 'md' = 'md') => {
@@ -104,7 +104,7 @@ export const DealsTrackerView: React.FC = () => {
           }`}
         />
         <span className="text-slate-600 font-semibold">{party}:</span>
-        <span>Approval Status:</span>
+        <span>Workflow Status:</span>
         <span
           className={`font-black uppercase tracking-wider px-1.5 py-0.5 rounded text-[10px] ${
             approved ? 'bg-emerald-200/90 text-emerald-950' : 'bg-amber-200/90 text-amber-950'
@@ -128,8 +128,8 @@ export const DealsTrackerView: React.FC = () => {
     'DEAL_CONFIRMED',
     'LOGISTICS_COORDINATED',
     'DISPATCHED',
-    'PAYMENT_ESCROW_INITIATED',
     'DELIVERED',
+    'PAYMENT_INITIATED',
     'COMPLETED',
   ];
 
@@ -152,7 +152,7 @@ export const DealsTrackerView: React.FC = () => {
           description: role === 'BUYER'
             ? (language === 'mr' ? 'शेतकऱ्याने दिलेला सौदा मंजूर आहे. शेतावर जाऊन प्रतवारी व तपासणीची वेळ निश्चित करा.' : 'You accepted this produce offer. Schedule a farmgate visit to verify quality and harvest specifications.')
             : (language === 'mr' ? `खरेदीदाराने (${currentDeal.buyerOrg}) सौदा स्वीकारला आहे. प्रत्यक्ष तपासणीची तारीख निश्चित होण्याची प्रतीक्षा.` : `The buyer wants this lot. Awaiting buyer quality assayer to schedule farmgate physical inspection.`),
-          isMyAction: role === 'BUYER' || role === 'ADMIN',
+          isMyAction: role === 'BUYER',
         };
       case 'PHYSICAL_VERIFICATION':
         return {
@@ -161,24 +161,24 @@ export const DealsTrackerView: React.FC = () => {
           description: role === 'BUYER'
             ? (language === 'mr' ? 'शेतावरील मालाची प्रतवारी तपासा आणि डिजिटल तपासणी अहवाल सादर करा.' : 'Inspect produce quality parameters, grade standards, and issue the verified assay inspection report.')
             : (language === 'mr' ? `खरेदीदार गुणवत्ता तपासणी करत आहे. अहवाल पूर्ण झाल्यावर सौदा करारासाठी खुला होईल.` : `Buyer quality assayer is conducting farmgate quality check. Dual signatures unlock once verified.`),
-          isMyAction: role === 'BUYER' || role === 'ADMIN',
+          isMyAction: role === 'BUYER',
         };
       case 'VERIFICATION_PASSED':
         const farmerPending = !currentDeal.farmerSignature?.signed;
-        const buyerPending = !currentDeal.buyerSignature?.escrowFunded;
+        const buyerPending = !currentDeal.buyerSignature?.paymentTermsConfirmed && !currentDeal.buyerSignature?.signed;
         return {
           owner: role === 'FARMER'
-            ? (farmerPending ? (language === 'mr' ? 'आपली कृती (शेतकरी स्वाक्षरी)' : 'Action By: You (Farmer Signature)') : (language === 'mr' ? `प्रतीक्षा: खरेदीदार एस्क्रो (${currentDeal.buyerOrg})` : `Awaiting: Buyer Escrow Lock (${currentDeal.buyerOrg})`))
+            ? (farmerPending ? (language === 'mr' ? 'आपली कृती (शेतकरी स्वाक्षरी)' : 'Action By: You (Farmer Signature)') : (language === 'mr' ? `प्रतीक्षा: खरेदीदार पेमेंट अटी (${currentDeal.buyerOrg})` : `Awaiting: Buyer Payment Terms (${currentDeal.buyerOrg})`))
             : role === 'BUYER'
-            ? (buyerPending ? (language === 'mr' ? 'आपली कृती (खरेदीदार एस्क्रो जमा)' : 'Action By: You (Buyer 100% Escrow Funding)') : (language === 'mr' ? `प्रतीक्षा: शेतकरी स्वाक्षरी (${currentDeal.farmerName})` : `Awaiting: Farmer Signature (${currentDeal.farmerName})`))
+            ? (buyerPending ? (language === 'mr' ? 'आपली कृती (खरेदीदार पेमेंट अटी)' : 'Action By: You (Buyer Payment Terms)') : (language === 'mr' ? `प्रतीक्षा: शेतकरी स्वाक्षरी (${currentDeal.farmerName})` : `Awaiting: Farmer Signature (${currentDeal.farmerName})`))
             : (language === 'mr' ? 'उभयपक्षीय करार (शेतकरी व खरेदीदार)' : 'Action By: Mutual Agreement (Farmer & Buyer)'),
-          stepName: language === 'mr' ? 'पायरी ३: उभयपक्षीय करार व बँक एस्क्रो लॉक' : 'Step 3: Mutual Deal Lock & Escrow Funding',
+          stepName: language === 'mr' ? 'पायरी ३: व्यावसायिक कराराची पुष्टी' : 'Step 3: Commercial Contract Confirmation',
           description: (role === 'FARMER' && farmerPending)
             ? (language === 'mr' ? 'मालाची प्रतवारी पास झाली आहे! सौद्याच्या अटी मान्य करून डिजिटल स्वाक्षरी करा.' : 'Quality verified! Review contract terms and digitally sign produce commitment.')
             : (role === 'BUYER' && buyerPending)
-            ? (language === 'mr' ? 'सौदा पक्का करण्यासाठी बँकेत १००% एस्क्रो रक्कम जमा करा आणि करारावर स्वाक्षरी करा.' : 'Quality verified! Fund 100% Escrow into bank guarantee and execute contract.')
-            : (language === 'mr' ? 'दोन्ही पक्षांकडून करारावर स्वाक्षरी व बँकेत सुरक्षित एस्क्रो जमा होणे आवश्यक आहे.' : 'Deal locked only when BOTH sides approve: Farmer commits lot and Buyer locks 100% funds into Escrow.'),
-          isMyAction: (role === 'FARMER' && farmerPending) || (role === 'BUYER' && buyerPending) || role === 'ADMIN',
+            ? (language === 'mr' ? 'मान्य रक्कम, प्रमाण व वितरण अटी तपासून कराराची पुष्टी करा.' : 'Review the agreed quantity, price and delivery terms, then confirm the commercial contract.')
+            : (language === 'mr' ? 'दोन्ही पक्षांनी स्वतंत्रपणे कराराच्या अटींची पुष्टी करणे आवश्यक आहे.' : 'Both parties must independently confirm the commercial contract terms.'),
+          isMyAction: (role === 'FARMER' && farmerPending) || (role === 'BUYER' && buyerPending),
         };
       case 'DEAL_CONFIRMED':
         const isBookingPending = currentDeal.logisticsBooking?.status === 'PENDING_ACCEPTANCE';
@@ -189,7 +189,7 @@ export const DealsTrackerView: React.FC = () => {
             description: role === 'LOGISTICS'
               ? (language === 'mr' ? `शेतकऱ्याने (${currentDeal.farmerName}) आपल्या वाहनाची मागणी केली आहे. शेताचा पत्ता तपासून चालक व गाडी क्रमांक नियुक्त करा.` : `Farmer ${currentDeal.farmerName} booked your fleet! Review pickup location and assign vehicle number and driver phone.`)
               : (language === 'mr' ? `वाहतूक मागणी पाठवली आहे. वाहतूकदाराकडून (${currentDeal.logisticsBooking?.providerName}) गाडी नियुक्त होण्याची प्रतीक्षा.` : `Logistics booking dispatched to ${currentDeal.logisticsBooking?.providerName}. Awaiting transporter acceptance and vehicle assignment.`),
-            isMyAction: role === 'LOGISTICS' || role === 'ADMIN',
+            isMyAction: role === 'LOGISTICS',
           };
         }
         return {
@@ -198,7 +198,7 @@ export const DealsTrackerView: React.FC = () => {
           description: role === 'FARMER'
             ? (language === 'mr' ? 'सौदा पक्का झाला आहे! शेतातून माल नेण्यासाठी परवडणारी गाडी किंवा स्वतःची ट्रॅक्टर ट्रॉली निवडा.' : 'Deal confirmed! Choose the best transport fleet (verified local trucks or farmer self-haul) for farmgate pickup.')
             : (language === 'mr' ? `शेतकरी (${currentDeal.farmerName}) वाहतूकदार निवडत आहे. शेतकऱ्याने मागणी केल्यावर येथे दिसेल.` : `Farmer is selecting logistics option (fleet vs self-haul). Once requested, the booking will appear here for vehicle assignment.`),
-          isMyAction: role === 'FARMER' || role === 'ADMIN',
+          isMyAction: role === 'FARMER',
         };
       case 'LOGISTICS_COORDINATED':
         return {
@@ -207,7 +207,7 @@ export const DealsTrackerView: React.FC = () => {
           description: (role === 'FARMER' || role === 'LOGISTICS')
             ? (language === 'mr' ? `वाहन शेतावर पोहोचले आहे (${currentDeal.logistics?.vehicleNumber || ''}). माल भरून ई-वे बिल सह गाडी रवाना करा.` : `Vehicle ${currentDeal.logistics?.vehicleNumber || ''} assigned at farmgate. Confirm loading and dispatch under GST e-Way bill.`)
             : (language === 'mr' ? `गाडी शेतावर माल भरत आहे. रवाना झाल्यावर थेट जीपीएस लोकेशन दिसेल.` : `Produce is being loaded at farmgate under assigned truck ${currentDeal.logistics?.vehicleNumber || ''}.`),
-          isMyAction: role === 'FARMER' || role === 'LOGISTICS' || role === 'ADMIN',
+          isMyAction: role === 'FARMER' || role === 'LOGISTICS',
         };
       case 'DISPATCHED':
         return {
@@ -216,20 +216,21 @@ export const DealsTrackerView: React.FC = () => {
           description: role === 'BUYER'
             ? (language === 'mr' ? 'गाडी गोदामावर पोहोचली आहे. धरमकाट्यावरील gross व tare वजन नोंदवून माल स्वीकारा.' : 'Vehicle arrived at terminal. Verify electronic weighbridge gross & tare slip (काटा पावती) and clear unloading.')
             : (language === 'mr' ? `गाडी रस्त्यावर आहे (${currentDeal.logistics?.vehicleNumber || ''}). खरेदीदाराच्या गोदामावर वजन पूर्ण होण्याची प्रतीक्षा.` : `In transit to destination under e-Way bill. Buyer receiving yard will record electronic weighbridge receipt upon arrival.`),
-          isMyAction: role === 'BUYER' || role === 'LOGISTICS' || role === 'ADMIN',
+          isMyAction: role === 'BUYER',
         };
+      case 'PAYMENT_INITIATED':
       case 'DELIVERED':
-        const buyerApprovedStatus = !!currentDeal.settlementApproval?.buyerReleased?.approved;
-        const farmerApprovedStatus = !!currentDeal.settlementApproval?.farmerReceived?.approved;
+        const buyerApprovedStatus = !!currentDeal.settlementApproval?.paymentInitiated?.approved;
+        const farmerApprovedStatus = !!currentDeal.settlementApproval?.paymentReceived?.approved;
         return {
-          owner: language === 'mr' ? 'उभयपक्षीय अंतिम व्यवहार पुष्टी (खरेदीदार व शेतकरी)' : 'Action By: Dual-Party Settlement (Buyer & Farmer)',
-          stepName: language === 'mr' ? 'पायरी ७: अंतिम रक्कम वाटप व पावती उभयपक्षीय मंजुरी' : 'Step 7: Dual-Party Mutual Settlement & Escrow Release',
+          owner: role === 'BUYER' && !buyerApprovedStatus ? 'Action By: You (Buyer Payment)' : role === 'FARMER' && buyerApprovedStatus && !farmerApprovedStatus ? 'Action By: You (Farmer Receipt)' : 'Read-only transaction status',
+          stepName: language === 'mr' ? 'पायरी ७: बँक पेमेंट व पावती' : 'Step 7: Bank Payment & Receipt',
           description: !buyerApprovedStatus && !farmerApprovedStatus
-            ? (language === 'mr' ? 'दोन्ही बाजूंची पुष्टी आवश्यक: खरेदीदाराने एस्क्रो मधून रक्कम सोडणे आणि शेतकऱ्याने बँक खात्यात पैसे जमा झाल्याची पुष्टी करणे.' : 'Dual approval required: Buyer must authorize Escrow release, and Farmer must confirm bank receipt.')
+            ? (language === 'mr' ? 'खरेदीदाराने सामान्य बँक पेमेंट सुरू करावे आणि शेतकऱ्याने पैसे मिळाल्याची पुष्टी करावी.' : 'Buyer initiates the normal bank payment, then the farmer confirms receipt.')
             : !buyerApprovedStatus
-            ? (language === 'mr' ? 'शेतकऱ्याने पुष्टी केली. खरेदीदाराकडून एस्क्रो रक्कम सोडण्याची मंजुरी बाकी आहे.' : 'Farmer acknowledged bank credit. Awaiting Buyer Escrow payout release authorization.')
-            : (language === 'mr' ? 'खरेदीदाराने रक्कम सोडली. शेतकऱ्याकडून थेट बँक खात्यात पैसे जमा झाल्याची पुष्टी बाकी आहे.' : 'Buyer authorized Escrow payout. Awaiting Farmer to confirm bank receipt.'),
-          isMyAction: (role === 'BUYER' && !buyerApprovedStatus) || (role === 'FARMER' && !farmerApprovedStatus) || role === 'ADMIN',
+            ? (language === 'mr' ? 'शेतकऱ्याने पावती दिली. खरेदीदाराकडून सामान्य बँक पेमेंट सुरू होण्याची प्रतीक्षा.' : 'Farmer receipt is recorded. Awaiting buyer normal bank payment initiation.')
+            : (language === 'mr' ? 'खरेदीदाराने पेमेंट सुरू केले. शेतकऱ्याकडून बँक पावतीची पुष्टी बाकी आहे.' : 'Buyer initiated payment. Awaiting farmer confirmation of bank receipt.'),
+          isMyAction: (role === 'BUYER' && !buyerApprovedStatus) || (role === 'FARMER' && buyerApprovedStatus && !farmerApprovedStatus),
         };
       case 'COMPLETED':
       default:
@@ -304,21 +305,10 @@ export const DealsTrackerView: React.FC = () => {
     setTimeout(() => setActionMessage(null), 4000);
   };
 
-  const handleMutualConfirmDeal = async (farmerSignature: any, buyerSignature: any) => {
+  const handleMutualConfirmDeal = async (farmerSignature?: any, buyerSignature?: any) => {
     if (!currentDeal) return;
-    await transitionDeal(
-      currentDeal.id,
-      'DEAL_CONFIRMED',
-      'Dual Electronic Contract executed: Farmer committed lot, Buyer locked 100% funds in ICICI Escrow.',
-      undefined,
-      undefined,
-      {
-        actor: 'Mutual Digital Execution (Farmer Signature & Buyer Escrow Funding)',
-        farmerSignature,
-        buyerSignature,
-      }
-    );
-    setActionMessage('Deal locked successfully! Dual signatures confirmed and ICICI Escrow funded.');
+    await confirmContractSignature(currentDeal.id, { farmerSignature, buyerSignature });
+    setActionMessage('Your commercial contract confirmation was recorded.');
     loadDeals();
     setTimeout(() => setActionMessage(null), 4000);
   };
@@ -405,17 +395,18 @@ export const DealsTrackerView: React.FC = () => {
 
   const handleConfirmWeighbridge = async (weighbridgeReceipt: any) => {
     if (!currentDeal) return;
-    await transitionDeal(
-      currentDeal.id,
-      'DELIVERED',
-      `Delivered at terminal. Dharam Kanta Slip #${weighbridgeReceipt.slipNumber} verified: Net ${weighbridgeReceipt.netWeightKg} kg.`,
-      undefined,
-      undefined,
-      {
-        actor: `${weighbridgeReceipt.verifiedBy} (${currentDeal.buyerOrg})`,
-        weighbridgeReceipt,
-      }
-    );
+    if (role === 'BUYER') {
+      await recordBuyerReceipt(currentDeal.id, weighbridgeReceipt);
+    } else {
+      await transitionDeal(
+        currentDeal.id,
+        'DELIVERED',
+        `Delivered at terminal. Dharam Kanta Slip #${weighbridgeReceipt.slipNumber} verified: Net ${weighbridgeReceipt.netWeightKg} kg.`,
+        undefined,
+        undefined,
+        { actor: `${weighbridgeReceipt.verifiedBy} (${currentDeal.buyerOrg})`, weighbridgeReceipt }
+      );
+    }
     setActionMessage('Destination electronic weighbridge slip verified & delivery accepted!');
     loadDeals();
     setTimeout(() => setActionMessage(null), 4000);
@@ -423,82 +414,16 @@ export const DealsTrackerView: React.FC = () => {
 
   const handleBuyerReleaseSettlement = async () => {
     if (!currentDeal) return;
-    const utrRef = `UTR-2026-MH-${Math.floor(Math.random() * 90000 + 10000)}`;
-    const updatedApproval = {
-      ...currentDeal.settlementApproval,
-      buyerReleased: {
-        approved: true,
-        approvedAt: new Date().toISOString(),
-        actorName: currentDeal.buyerOrg || currentDeal.buyerName,
-        utrRef,
-        notes: '100% Escrow disbursement authorized and released to farmer direct account.',
-      },
-    };
-
-    const isFarmerAlsoApproved = !!currentDeal.settlementApproval?.farmerReceived?.approved;
-    // Strict requirement: Both Buyer and Seller must click Approve before marking as COMPLETED
-    const nextState: DealLifecycleState = isFarmerAlsoApproved ? 'COMPLETED' : 'DELIVERED';
-    const notes = isFarmerAlsoApproved
-      ? `Dual-Party Settlement Confirmed: Buyer authorized payout (${utrRef}) and Seller confirmed bank receipt. Transaction marked complete.`
-      : `Buyer approved transaction and Escrow payout (${utrRef}). Waiting for Seller (Farmer) to click Approve before transaction is marked complete.`;
-
-    await transitionDeal(
-      currentDeal.id,
-      nextState,
-      notes,
-      undefined,
-      undefined,
-      {
-        actor: `${currentDeal.buyerOrg} (Buyer Settlement Authority)`,
-        settlementApproval: updatedApproval,
-      }
-    );
-    setActionMessage(
-      isFarmerAlsoApproved
-        ? 'Dual-Party Settlement Completed! Both Buyer and Seller have approved. Transaction marked as complete!'
-        : 'Buyer Approval Status: Approved (1 of 2)! Waiting for Seller (Farmer) to click Approve before transaction is completed.'
-    );
+    await initiateBankPayment(currentDeal.id);
+    setActionMessage('Normal bank payment initiation recorded. Waiting for the farmer to confirm receipt.');
     loadDeals();
     setTimeout(() => setActionMessage(null), 4000);
   };
 
   const handleFarmerConfirmReceipt = async () => {
     if (!currentDeal) return;
-    const bankAccountRef = 'Bank of Maharashtra (A/C: **0012)';
-    const updatedApproval = {
-      ...currentDeal.settlementApproval,
-      farmerReceived: {
-        approved: true,
-        approvedAt: new Date().toISOString(),
-        actorName: currentDeal.farmerName,
-        bankAccountRef,
-        notes: 'Full payment received in bank account with zero middleman deductions.',
-      },
-    };
-
-    const isBuyerAlsoApproved = !!currentDeal.settlementApproval?.buyerReleased?.approved;
-    // Strict requirement: Both Buyer and Seller must click Approve before marking as COMPLETED
-    const nextState: DealLifecycleState = isBuyerAlsoApproved ? 'COMPLETED' : 'DELIVERED';
-    const notes = isBuyerAlsoApproved
-      ? `Dual-Party Settlement Confirmed: Both Buyer and Seller approved transaction (${bankAccountRef}). Transaction marked complete.`
-      : `Seller (Farmer) approved transaction (${bankAccountRef}). Waiting for Buyer to click Approve before transaction is marked complete.`;
-
-    await transitionDeal(
-      currentDeal.id,
-      nextState,
-      notes,
-      undefined,
-      undefined,
-      {
-        actor: `${currentDeal.farmerName} (Seller / Farmer Beneficiary)`,
-        settlementApproval: updatedApproval,
-      }
-    );
-    setActionMessage(
-      isBuyerAlsoApproved
-        ? 'Dual-Party Settlement Completed! Both Buyer and Seller have approved. Transaction marked as complete!'
-        : 'Seller Approval Status: Approved (1 of 2)! Waiting for Buyer to click Approve before transaction is completed.'
-    );
+    await confirmBankReceipt(currentDeal.id);
+    setActionMessage('Bank payment receipt confirmed. Deal completed and recorded in the audit trail.');
     loadDeals();
     setTimeout(() => setActionMessage(null), 4000);
   };
@@ -529,12 +454,15 @@ export const DealsTrackerView: React.FC = () => {
               Atomic Lifecycle Engine
             </Badge>
           </div>
-          <p className="text-xs text-slate-500">
-            Strict sequential states from digital offer acceptance to physical assay, escrow funding, and delivery.
-          </p>
+          <div className="flex items-center gap-2 text-xs text-slate-500">
+            <span>{language === 'mr' ? 'सौदा, वाहतूक, माल पोहोच आणि बँक पेमेंट नोंदवा.' : 'Track the deal, transport, receiving and bank payment.'}</span>
+            <InfoHint title={language === 'mr' ? 'अधिक माहिती' : 'More information'}>
+              {language === 'mr' ? 'प्रत्येक टप्पा योग्य जबाबदार व्यक्तीकडून पूर्ण केला जातो.' : 'Each step remains assigned to the responsible participant in the workflow.'}
+            </InfoHint>
+          </div>
         </div>
 
-        {/* Deal Selector, Escrow Info, and Deal History Navigation */}
+        {/* Deal selector and workflow information */}
         <div className="flex flex-wrap items-center gap-2.5">
           {/* History Page Trigger */}
           <button
@@ -546,15 +474,9 @@ export const DealsTrackerView: React.FC = () => {
             <span>{language === 'mr' ? 'सौद्यांचा इतिहास (टाइमस्टॅम्प्स)' : 'View Deal History & Timestamps'}</span>
           </button>
 
-          {/* What is Escrow Button */}
-          <button
-            type="button"
-            onClick={() => setShowEscrowExplainer(true)}
-            className="px-3 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-900 border border-amber-300 text-xs font-bold flex items-center gap-1.5 transition-colors cursor-pointer"
-          >
-            <HelpCircle className="w-3.5 h-3.5 text-amber-700" />
-            <span>{language === 'mr' ? 'एस्क्रो म्हणजे काय?' : 'What is Escrow?'}</span>
-          </button>
+          <InfoHint title={language === 'mr' ? 'पेमेंट प्रक्रिया' : 'Payment workflow'}>
+            {language === 'mr' ? 'गुणवत्ता आणि प्राप्ती नोंदीनंतर सामान्य बँक पेमेंटची पुष्टी केली जाते.' : 'Normal bank payment is confirmed after quality and receiving records are complete.'}
+          </InfoHint>
 
           <button
             onClick={() => setShowContractModal(true)}
@@ -672,11 +594,11 @@ export const DealsTrackerView: React.FC = () => {
                 <div className="flex items-center gap-2">
                   <ShieldCheck className="w-4 h-4 text-emerald-700 shrink-0" />
                   <span className="text-xs font-bold text-slate-800 font-serif">
-                    Dual-Party Approval Status (Buyer & Seller)
+                    Deal Responsibility Status
                   </span>
                 </div>
                 <p className="text-[11px] text-slate-500">
-                  Both parties must click 'Approve' before transaction is marked as complete
+              Each workflow action is assigned to the responsible participant
                 </p>
               </div>
 
@@ -718,7 +640,7 @@ export const DealsTrackerView: React.FC = () => {
                 <span>3. Deal Locked</span>
                 <span>4. Logistics</span>
                 <span>5. Dispatched</span>
-                <span>6. Escrow</span>
+                <span>6. Payment</span>
                 <span>7. Delivered</span>
               </div>
 
@@ -817,7 +739,7 @@ export const DealsTrackerView: React.FC = () => {
                 </div>
 
                 {/* Status indicator on right */}
-                {(currentDeal.currentState === 'DELIVERED' || currentDeal.currentState === 'COMPLETED') ? (
+                {(currentDeal.currentState === 'DELIVERED' || currentDeal.currentState === 'PAYMENT_INITIATED' || currentDeal.currentState === 'COMPLETED') ? (
                   <div className="flex flex-wrap items-center gap-2">
                     {renderApprovalStatusBadge(isBuyerApproved, 'Buyer', 'sm')}
                     {renderApprovalStatusBadge(isSellerApproved, 'Seller', 'sm')}
@@ -836,7 +758,7 @@ export const DealsTrackerView: React.FC = () => {
                         ? 'bg-blue-100 text-blue-800 border-blue-300'
                         : 'bg-amber-50 text-amber-800 border-amber-200'
                     }`}>
-                      {currentDeal.buyerSignature?.escrowFunded ? '✓ Buyer Escrow Funded' : '⏳ Buyer Escrow Pending'}
+                      {currentDeal.buyerSignature?.escrowFunded ? '✓ Buyer Payment Ready' : '⏳ Buyer Payment Pending'}
                     </span>
                   </div>
                 ) : null}
@@ -848,7 +770,7 @@ export const DealsTrackerView: React.FC = () => {
                   {/* Step 1: Farmgate Inspection Scheduling */}
                   {currentDeal.currentState === 'OFFER_ACCEPTED' && (
                     <>
-                      {role === 'BUYER' || role === 'ADMIN' ? (
+                      {role === 'BUYER' ? (
                         <button
                           type="button"
                           onClick={() =>
@@ -882,7 +804,7 @@ export const DealsTrackerView: React.FC = () => {
                   {/* Step 2: Buyer Physical Quality Verification */}
                   {currentDeal.currentState === 'PHYSICAL_VERIFICATION' && (
                     <>
-                      {role === 'BUYER' || role === 'ADMIN' ? (
+                      {role === 'BUYER' ? (
                         <button
                           type="button"
                           onClick={() => setShowBuyerAssayModal(true)}
@@ -908,7 +830,7 @@ export const DealsTrackerView: React.FC = () => {
                     </>
                   )}
 
-                  {/* Step 3: Mutual Deal Lock & Escrow Funding */}
+                  {/* Step 3: Commercial Contract Confirmation */}
                   {currentDeal.currentState === 'VERIFICATION_PASSED' && (
                     <>
                       {role === 'FARMER' ? (
@@ -931,7 +853,7 @@ export const DealsTrackerView: React.FC = () => {
                             <span>
                               {language === 'mr'
                                 ? `आपली स्वाक्षरी पूर्ण झाली! खरेदीदाराकडून (${currentDeal.buyerOrg}) बँकेत १००% एस्क्रो जमा होण्याची प्रतीक्षा.`
-                                : `✓ You have signed! Waiting for Buyer (${currentDeal.buyerOrg}) to fund 100% Escrow in bank guarantee.`}
+                                : `✓ You have signed! Waiting for Buyer (${currentDeal.buyerOrg}) to confirm bank payment.`}
                             </span>
                           </div>
                         )
@@ -946,7 +868,7 @@ export const DealsTrackerView: React.FC = () => {
                             <span>
                               {language === 'mr'
                                 ? 'खरेदीदार: १००% एस्क्रो रक्कम बँकेत जमा करा व करार करा →'
-                                : 'Buyer Action: Fund 100% Escrow & Execute Purchase Contract →'}
+                                : 'Buyer Action: Confirm bank payment & execute contract →'}
                             </span>
                           </button>
                         ) : (
@@ -955,7 +877,7 @@ export const DealsTrackerView: React.FC = () => {
                             <span>
                               {language === 'mr'
                                 ? `एस्क्रो रक्कम सुरक्षित जमा झाली! शेतकऱ्याच्या (${currentDeal.farmerName}) स्वाक्षरीची प्रतीक्षा.`
-                                : `✓ Escrow locked! Waiting for Farmer (${currentDeal.farmerName}) to sign harvest commitment.`}
+                                : `✓ Payment confirmed! Waiting for Farmer (${currentDeal.farmerName}) to sign harvest commitment.`}
                             </span>
                           </div>
                         )
@@ -966,7 +888,7 @@ export const DealsTrackerView: React.FC = () => {
                           className="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all shadow-md hover:shadow-lg cursor-pointer flex items-center gap-2"
                         >
                           <Lock className="w-4 h-4 text-emerald-200" />
-                          <span>Open Dual Deal Locking & Escrow Console (उभयपक्षीय करार व एस्क्रो) →</span>
+                          <span>Open contract and payment details →</span>
                         </button>
                       )}
                     </>
@@ -976,7 +898,7 @@ export const DealsTrackerView: React.FC = () => {
                   {currentDeal.currentState === 'DEAL_CONFIRMED' && (
                     <>
                       {currentDeal.logisticsBooking?.status === 'PENDING_ACCEPTANCE' ? (
-                        role === 'LOGISTICS' || role === 'ADMIN' ? (
+                        role === 'LOGISTICS' ? (
                           <button
                             type="button"
                             onClick={() => setShowTransporterAcceptModal(true)}
@@ -999,7 +921,7 @@ export const DealsTrackerView: React.FC = () => {
                             </span>
                           </div>
                         )
-                      ) : role === 'FARMER' || role === 'ADMIN' ? (
+                      ) : role === 'FARMER' ? (
                         <button
                           type="button"
                           onClick={() => setShowLogisticsSelectModal(true)}
@@ -1028,7 +950,7 @@ export const DealsTrackerView: React.FC = () => {
                   {/* Step 5: Farmgate Loading & Dispatch */}
                   {currentDeal.currentState === 'LOGISTICS_COORDINATED' && (
                     <>
-                      {role === 'FARMER' || role === 'LOGISTICS' || role === 'ADMIN' ? (
+                      {role === 'FARMER' || role === 'LOGISTICS' ? (
                         <button
                           type="button"
                           onClick={() =>
@@ -1062,7 +984,7 @@ export const DealsTrackerView: React.FC = () => {
                   {/* Step 6: Buyer Weighbridge & Delivery */}
                   {currentDeal.currentState === 'DISPATCHED' && (
                     <>
-                      {role === 'BUYER' || role === 'ADMIN' ? (
+                      {role === 'BUYER' ? (
                         <button
                           type="button"
                           onClick={() => setShowBuyerWeighbridgeModal(true)}
@@ -1085,19 +1007,9 @@ export const DealsTrackerView: React.FC = () => {
                                 : `Vehicle ${currentDeal.logistics?.vehicleNumber || ''} in active transit to ${currentDeal.buyerOrg}.`}
                             </span>
                           </div>
-                          <button
-                            type="button"
-                            onClick={() =>
-                              handleAdvanceState(
-                                'DELIVERED',
-                                'Transporter confirmed truck arrival at buyer receiving terminal.'
-                              )
-                            }
-                            className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-900 text-white text-xs font-bold transition-all cursor-pointer flex items-center gap-1.5"
-                          >
-                            <Check className="w-3.5 h-3.5 text-emerald-400" />
-                            <span>{language === 'mr' ? 'गाडी पोहोचल्याची नोंद करा' : 'Mark Arrived at Terminal'}</span>
-                          </button>
+                          <span className="px-4 py-2 rounded-xl bg-slate-100 border border-slate-200 text-slate-600 text-xs font-semibold">
+                            {language === 'mr' ? 'खरेदीदाराच्या गोदामाची पावती बाकी' : 'Buyer receiving-yard receipt pending'}
+                          </span>
                         </div>
                       ) : (
                         <div className="px-3.5 py-2 rounded-xl bg-blue-50 border border-blue-200 text-blue-900 text-xs font-semibold flex items-center gap-2">
@@ -1113,7 +1025,7 @@ export const DealsTrackerView: React.FC = () => {
                   )}
 
                   {/* Step 7: Mutual Dual-Party Settlement Approval */}
-                  {currentDeal.currentState === 'DELIVERED' && (
+                  {(currentDeal.currentState === 'DELIVERED' || currentDeal.currentState === 'PAYMENT_INITIATED') && (
                     <div className="w-full space-y-3 pt-2">
                       <div className="p-4 sm:p-5 rounded-2xl bg-amber-50/90 border border-amber-200/90 space-y-4">
                         {/* Header Row */}
@@ -1125,7 +1037,7 @@ export const DealsTrackerView: React.FC = () => {
                                 <span className="font-bold text-sm text-amber-950 font-serif block">
                                   {language === 'mr'
                                     ? 'उभयपक्षीय अंतिम व्यवहार पुष्टी (दोन्ही पक्षांची मंजुरी अनिवार्य)'
-                                    : 'Step 7: Dual-Party Final Approval & Escrow Settlement'}
+                                    : 'Step 7: Bank Payment & Farmer Receipt'}
                                 </span>
                               </div>
                               <span className="text-[11px] text-amber-800">
@@ -1138,7 +1050,7 @@ export const DealsTrackerView: React.FC = () => {
 
                           <div className="flex flex-wrap items-center gap-2">
                             <span className="text-[11px] font-bold text-amber-900 bg-amber-100/90 px-3 py-1 rounded-full border border-amber-300 shrink-0">
-                              Escrow Locked: ₹{currentDeal.totalDealAmount.toLocaleString()}
+                              Bank payment workflow: ₹{currentDeal.totalDealAmount.toLocaleString()}
                             </span>
                           </div>
                         </div>
@@ -1157,28 +1069,28 @@ export const DealsTrackerView: React.FC = () => {
                             <>
                               <AlertCircle className="w-4 h-4 text-amber-700 shrink-0" />
                               <span>
-                                <strong>Pending Dual Approvals (0 of 2):</strong> Both the Buyer and Seller (Farmer) must click <strong>"Approve"</strong> to release payment and mark this transaction complete.
+                                <strong>Payment pending:</strong> Buyer must initiate the normal bank payment after receipt.
                               </span>
                             </>
                           ) : isBuyerApproved && !isSellerApproved ? (
                             <>
                               <Clock className="w-4 h-4 text-blue-600 shrink-0" />
                               <span>
-                                <strong>1 of 2 Approved (Buyer Approved ✓):</strong> Transaction remains in <em>Pending</em> status until the <strong>Seller (Farmer)</strong> clicks <strong>"Approve"</strong>.
+                                <strong>Payment initiated:</strong> Farmer must confirm the bank receipt.
                               </span>
                             </>
                           ) : !isBuyerApproved && isSellerApproved ? (
                             <>
                               <Clock className="w-4 h-4 text-purple-600 shrink-0" />
                               <span>
-                                <strong>1 of 2 Approved (Seller Approved ✓):</strong> Transaction remains in <em>Pending</em> status until the <strong>Buyer</strong> clicks <strong>"Approve"</strong>.
+                                <strong>Receipt pending:</strong> Waiting for the buyer to initiate the normal bank payment.
                               </span>
                             </>
                           ) : (
                             <>
                               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                               <span>
-                                <strong>Mutual Dual Approval Granted (2 of 2)!</strong> Both parties approved. Transaction is finalized and marked complete.
+                                <strong>Bank payment and receipt complete.</strong> Transaction is finalized and marked complete.
                               </span>
                             </>
                           )}
@@ -1210,7 +1122,7 @@ export const DealsTrackerView: React.FC = () => {
                                   Authorized by: {currentDeal.settlementApproval?.buyerReleased?.actorName || currentDeal.buyerOrg}
                                 </p>
                                 <p className="font-mono text-[10px] text-emerald-700">
-                                  Escrow Disbursal UTR: {currentDeal.settlementApproval?.buyerReleased?.utrRef || 'UTR-2026-MH-98421'}
+                                  Bank reference: {currentDeal.settlementApproval?.buyerReleased?.bankReference || 'Not provided'}
                                 </p>
                                 <p className="text-[10px] text-slate-500">
                                   Approved on: {currentDeal.settlementApproval?.buyerReleased?.approvedAt ? new Date(currentDeal.settlementApproval.buyerReleased.approvedAt).toLocaleString() : 'Just now'}
@@ -1219,18 +1131,17 @@ export const DealsTrackerView: React.FC = () => {
                             ) : (
                               <div className="space-y-3">
                                 <p className="text-[11px] text-slate-600 leading-relaxed">
-                                  Buyer reviews destination electronic weighbridge slip and authorizes Escrow release of ₹{currentDeal.totalDealAmount.toLocaleString()} to farmer.
+                                  Buyer records the normal bank payment sent to the farmer after reviewing the destination weighbridge receipt.
                                 </p>
                                 <button
                                   type="button"
                                   onClick={handleBuyerReleaseSettlement}
+                                  disabled={role !== 'BUYER'}
                                   className="w-full py-2.5 px-4 rounded-xl bg-blue-700 hover:bg-blue-800 active:scale-[0.99] text-white text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer"
                                 >
                                   <Check className="w-4 h-4 text-white" />
                                   <span>
-                                    {role === 'BUYER' || role === 'ADMIN'
-                                      ? `Approve (Buyer): Release ₹${currentDeal.totalDealAmount.toLocaleString()} Escrow`
-                                      : `Approve (Buyer) [Simulate Buyer Approval]`}
+                                    {role === 'BUYER' ? `Record Bank Payment Initiated (₹${currentDeal.totalDealAmount.toLocaleString()})` : 'Waiting for buyer payment action'}
                                   </span>
                                 </button>
                                 <span className="text-[10px] text-slate-400 block text-center font-medium">
@@ -1278,13 +1189,12 @@ export const DealsTrackerView: React.FC = () => {
                                 <button
                                   type="button"
                                   onClick={handleFarmerConfirmReceipt}
+                                  disabled={role !== 'FARMER' || !isBuyerApproved}
                                   className="w-full py-2.5 px-4 rounded-xl bg-emerald-700 hover:bg-emerald-800 active:scale-[0.99] text-white text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-2 cursor-pointer"
                                 >
                                   <Check className="w-4 h-4 text-white" />
                                   <span>
-                                    {role === 'FARMER' || role === 'ADMIN'
-                                      ? `Approve (Seller): Confirm ₹${currentDeal.totalDealAmount.toLocaleString()} Bank Receipt`
-                                      : `Approve (Seller) [Simulate Seller Approval]`}
+                                    {role === 'FARMER' && isBuyerApproved ? `Confirm Bank Receipt (₹${currentDeal.totalDealAmount.toLocaleString()})` : 'Waiting for buyer payment initiation'}
                                   </span>
                                 </button>
                                 <span className="text-[10px] text-slate-400 block text-center font-medium">
@@ -1370,7 +1280,7 @@ export const DealsTrackerView: React.FC = () => {
                                 {currentDeal.settlementApproval?.buyerReleased?.actorName || currentDeal.buyerOrg}
                               </span>
                               <span className="text-[10px] text-emerald-700 block font-mono">
-                                Ref: {currentDeal.settlementApproval?.buyerReleased?.utrRef || 'UTR-2026-MH-98421'} • ₹{currentDeal.totalDealAmount.toLocaleString()}
+                                Bank reference: {currentDeal.settlementApproval?.buyerReleased?.bankReference || 'Not provided'} • ₹{currentDeal.totalDealAmount.toLocaleString()}
                               </span>
                             </div>
                           </div>
@@ -1420,7 +1330,7 @@ export const DealsTrackerView: React.FC = () => {
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2 text-slate-900 font-bold text-sm font-serif">
                   <ShieldCheck className="w-4 h-4 text-emerald-600" />
-                  <span>ICICI Escrow & Dual Locks</span>
+                  <span>Bank Payment & Signatures</span>
                 </div>
                 <span className="font-semibold text-[11px] text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
                   {currentDeal.payment.status}
@@ -1428,7 +1338,7 @@ export const DealsTrackerView: React.FC = () => {
               </div>
               <div className="space-y-2 text-xs">
                 <div className="flex justify-between text-slate-600">
-                  <span>Escrow Ref:</span>
+                    <span>Payment Reference:</span>
                   <span className="font-mono font-bold text-slate-800">
                     {currentDeal.payment.escrowAccountRef}
                   </span>
@@ -1436,7 +1346,7 @@ export const DealsTrackerView: React.FC = () => {
                 <div className="flex justify-between text-slate-600">
                   <span>Funds Secured:</span>
                   <span className="font-bold text-emerald-700">
-                    ₹{currentDeal.payment.amountHeld.toLocaleString()}
+                    ₹{(currentDeal.payment.amountHeld || 0).toLocaleString()}
                   </span>
                 </div>
                 <div className="pt-2 border-t border-slate-100 space-y-1.5">
@@ -1463,7 +1373,7 @@ export const DealsTrackerView: React.FC = () => {
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-[11px]">
-                    <span className="text-slate-500">Buyer Escrow Pledge:</span>
+                    <span className="text-slate-500">Buyer Payment Status:</span>
                     <span className={`font-semibold ${currentDeal.buyerSignature?.escrowFunded ? 'text-blue-700' : 'text-slate-400'}`}>
                       {currentDeal.buyerSignature?.escrowFunded ? '✓ 100% Locked' : 'Pending Lock'}
                     </span>
@@ -1853,6 +1763,8 @@ export const DealsTrackerView: React.FC = () => {
           deal={currentDeal}
           onClose={() => setShowMutualConfirmModal(false)}
           onConfirmDeal={handleMutualConfirmDeal}
+          role={role === 'FARMER' || role === 'BUYER' ? role : undefined}
+          language={language}
         />
       )}
 

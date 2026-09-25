@@ -5,7 +5,6 @@ import { FreightProvider } from './context/FreightContext.js';
 import { TopBar } from './components/layout/TopBar.js';
 import { Sidebar } from './components/layout/Sidebar.js';
 import { MobileNav } from './components/layout/MobileNav.js';
-import { BackgroundFreightDock } from './components/transport/BackgroundFreightDock.js';
 import { FarmerDashboard } from './components/farmer/FarmerDashboard.js';
 import { FarmerAssistantModal } from './components/farmer/FarmerAssistantModal.js';
 import { MarketIntelligence } from './components/market/MarketIntelligence.js';
@@ -24,15 +23,39 @@ import { AdminDashboard } from './components/admin/AdminDashboard.js';
 import { LogisticsDashboard } from './components/logistics/LogisticsDashboard.js';
 import { DisputeGrievanceView } from './components/grievance/DisputeGrievanceView.js';
 import { DealHistoryView } from './components/deals/DealHistoryView.js';
-import { AgriRideBookingSimulator } from './components/transport/AgriRideBookingSimulator.js';
 import { MarketComparisonView } from './components/market/MarketComparisonView.js';
 import { DataAuditView } from './components/admin/DataAuditView.js';
 import { AuthModal } from './components/auth/AuthModal.js';
 import { AuthPage } from './components/auth/AuthPage.js';
 import { TransportBookingHubView } from './components/transport/TransportBookingHubView.js';
+import { useLanguage } from './context/LanguageContext.js';
 
 const MainLayout: React.FC = () => {
   const { role, activeTab, isAssistantOpen, setIsAssistantOpen, setActiveTab, isAuthenticated } = useAuth();
+  const { language } = useLanguage();
+
+  // Keep the interface language clean. Legacy records contain explanatory
+  // translations in brackets; those are presentation-only and must never
+  // make the mobile cards wider or force extra scrolling.
+  React.useEffect(() => {
+    const root = document.getElementById('root');
+    if (!root) return;
+    const clean = () => {
+      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+      const nodes: Text[] = [];
+      let node: Node | null;
+      while ((node = walker.nextNode())) nodes.push(node as Text);
+      nodes.forEach((textNode) => {
+        const value = textNode.nodeValue || '';
+        const cleaned = value.replace(/\s*\([^()]*\)/g, '').replace(/[ \t]{2,}/g, ' ');
+        if (cleaned !== value) textNode.nodeValue = cleaned;
+      });
+    };
+    clean();
+    const observer = new MutationObserver(clean);
+    observer.observe(root, { childList: true, subtree: true, characterData: true });
+    return () => observer.disconnect();
+  }, [language]);
 
   // Audit role-based navigation and component state transitions
   React.useEffect(() => {
@@ -70,10 +93,6 @@ const MainLayout: React.FC = () => {
     // 1. Universal routes accessible across all 5 stakeholder portals
     if (activeTab === 'deal-history' || activeTab === 'history') {
       return <DealHistoryView />;
-    }
-
-    if (activeTab === 'ride-booking' || activeTab === 'agri-cab') {
-      return <AgriRideBookingSimulator />;
     }
 
     if (activeTab === 'transport-hub' || activeTab === 'bookings') {
@@ -188,8 +207,6 @@ const MainLayout: React.FC = () => {
       {/* Multi-Stakeholder Registration & Login Modal */}
       <AuthModal />
 
-      {/* Floating Background Freight Engine Indicator & Quick Switcher */}
-      <BackgroundFreightDock />
     </div>
   );
 };

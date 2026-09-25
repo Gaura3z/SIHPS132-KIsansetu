@@ -4,6 +4,7 @@ import {
   Scale,
   PackageCheck,
   FileCheck2,
+  Truck,
   ArrowRight,
   Sparkles,
   Check,
@@ -36,15 +37,15 @@ export const FarmerJourneyStepper: React.FC = () => {
       tabId: 'market',
       relatedTabs: ['market'],
       title: {
-        en: 'Step 1: Market Rates & Weather',
+        en: 'Step 1: Market Prices',
         mr: 'पायरी १: बाजारभाव व हवामान',
       },
       shortName: {
-        en: 'Market Rates',
+        en: 'Market Prices',
         mr: 'बाजारभाव',
       },
       tagline: {
-        en: 'Live APMC mandi arrivals, MSP benchmark & weather alerts',
+        en: "Today's nearby prices and weather",
         mr: 'स्थानिक बाजारभाव, हमीभाव व पाऊस तपासा',
       },
       icon: TrendingUp,
@@ -54,15 +55,15 @@ export const FarmerJourneyStepper: React.FC = () => {
       tabId: 'net-realisation',
       relatedTabs: ['net-realisation', 'recommendations'],
       title: {
-        en: 'Step 2: Net Profit Comparison',
+        en: 'Step 2: Best Selling Option',
         mr: 'पायरी २: निव्वळ नफा तुलना',
       },
       shortName: {
-        en: 'Real Profits',
+        en: 'Best Selling Option',
         mr: 'निव्वळ नफा',
       },
       tagline: {
-        en: 'Deduct freight, cess & commission to find true bank payout',
+        en: 'Compare what you may actually receive',
         mr: 'वाहतूक व खर्च वजा जाता हातात येणारे प्रत्यक्ष पैसे',
       },
       icon: Scale,
@@ -72,15 +73,15 @@ export const FarmerJourneyStepper: React.FC = () => {
       tabId: 'lots',
       relatedTabs: ['lots', 'matches', 'offers'],
       title: {
-        en: 'Step 3: Produce & Direct Buyers',
+        en: 'Step 3: Find Buyers',
         mr: 'पायरी ३: शेतमाल व खरेदीदार',
       },
       shortName: {
-        en: 'Direct Buyers',
+        en: 'Find Buyers',
         mr: 'खरेदीदार',
       },
       tagline: {
-        en: 'Declare harvest lot, algorithmic matching & review bids',
+        en: 'View matching buyer offers',
         mr: 'शेतमाल नोंदवा व थेट खरेदीदारांचे भाव मिळवा',
       },
       icon: PackageCheck,
@@ -88,20 +89,38 @@ export const FarmerJourneyStepper: React.FC = () => {
     {
       stepNumber: 4,
       tabId: 'deals',
-      relatedTabs: ['deals', 'transport', 'transport-hub', 'storage'],
+      relatedTabs: ['deals', 'storage'],
       title: {
-        en: 'Step 4: Deals, Transport & Escrow',
+        en: 'Step 4: My Deal & Payment',
         mr: 'पायरी ४: सौदा, वाहतूक व बँक पेमेंट',
       },
       shortName: {
-        en: 'Deals & Dispatch',
+        en: 'My Deal & Payment',
         mr: 'सौदा व वाहतूक',
       },
       tagline: {
-        en: 'Lock contract, live truck tracking & 100% escrow bank transfer',
+        en: 'Track your confirmed sale',
         mr: 'सौदा पक्का करा व थेट खात्यात १००% पेमेंट मिळवा',
       },
       icon: FileCheck2,
+    },
+    {
+      stepNumber: 5,
+      tabId: 'transport-hub',
+      relatedTabs: ['transport-hub', 'transport'],
+      title: {
+        en: 'Step 5: Transport',
+        mr: 'पायरी ५: वाहतूक पाठवणी',
+      },
+      shortName: {
+        en: 'Transport',
+        mr: 'वाहतूक',
+      },
+      tagline: {
+        en: 'Track pickup and delivery',
+        mr: 'वाहन नेमा, माल पाठवा व खरेदीदाराच्या आवारापर्यंत मागोवा घ्या',
+      },
+      icon: Truck,
     },
   ];
 
@@ -115,14 +134,14 @@ export const FarmerJourneyStepper: React.FC = () => {
 
   const getStepNumberDisplay = (n: number) => {
     if (language === 'mr') {
-      const mrNum = ['०', '१', '२', '३', '४'][n] || String(n);
+      const mrNum = ['०', '१', '२', '३', '४', '५'][n] || String(n);
       return mrNum;
     }
     return String(n);
   };
 
   return (
-    <div className="bg-white rounded-2xl border border-slate-200/90 p-3 sm:p-4 shadow-xs mb-5 transition-all">
+    <div className="workflow-stepper bg-white rounded-2xl border border-slate-200/90 p-3 sm:p-4 shadow-xs mb-5 transition-all">
       {/* Minimal Stepper Bar: Animated Numbered Circles */}
       <div className="flex flex-col gap-3">
         {/* Top Line: Progress Line + Step Circles + Assistant Trigger */}
@@ -138,7 +157,7 @@ export const FarmerJourneyStepper: React.FC = () => {
               style={{ width: `calc(${progressPercent}% * 0.94)` }}
             />
 
-            {/* 4 Interactive Circles */}
+            {/* Interactive workflow circles */}
             {steps.map((s, index) => {
               const isCurrent = index === activeStepIdx;
               const isPassed = index < activeStepIdx;
@@ -192,9 +211,9 @@ export const FarmerJourneyStepper: React.FC = () => {
           {/* Active Step Information */}
           <div className="flex items-center gap-2">
             <span className="px-2 py-0.5 rounded-md bg-emerald-100 text-emerald-800 font-bold text-[11px] shrink-0">
-              {language === 'mr' ? `पायरी ${getStepNumberDisplay(currentStep.stepNumber)}/४` : `Step ${currentStep.stepNumber} of 4`}
+              {language === 'mr' ? `पायरी ${getStepNumberDisplay(currentStep.stepNumber)}/५` : `Step ${currentStep.stepNumber} of 5`}
             </span>
-            <span className="font-bold text-slate-800 text-xs sm:text-sm truncate">
+            <span className="step-title font-bold text-slate-800 text-xs sm:text-sm truncate">
               {currentStep.title[language] || currentStep.title.en}
             </span>
             <span className="text-slate-400 hidden md:inline">•</span>
@@ -231,7 +250,7 @@ export const FarmerJourneyStepper: React.FC = () => {
               type="button"
               onClick={() => setShowFullOverview(!showFullOverview)}
               className="p-1 text-slate-400 hover:text-slate-700 rounded-md transition-colors cursor-pointer"
-              title={showFullOverview ? 'Hide all steps' : 'View all 4 steps'}
+              title={showFullOverview ? 'Hide all steps' : 'View all 5 steps'}
             >
               {showFullOverview ? (
                 <ChevronUp className="w-4 h-4" />
@@ -242,9 +261,9 @@ export const FarmerJourneyStepper: React.FC = () => {
           </div>
         </div>
 
-        {/* Collapsible Full 4-Step Grid (Only shown if farmer specifically toggles it) */}
+        {/* Collapsible full workflow grid */}
         {showFullOverview && (
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 pt-2 border-t border-slate-100 animate-in fade-in slide-in-from-top-1 duration-200">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-2 pt-2 border-t border-slate-100 animate-in fade-in slide-in-from-top-1 duration-200">
             {steps.map((s, index) => {
               const isCurrent = index === activeStepIdx;
               const isPassed = index < activeStepIdx;

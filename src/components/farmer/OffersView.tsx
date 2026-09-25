@@ -19,7 +19,7 @@ import { useAuth } from '../../context/AuthContext.js';
 import { useLanguage } from '../../context/LanguageContext.js';
 
 export const OffersView: React.FC = () => {
-  const { setActiveTab } = useAuth();
+  const { user, setActiveTab } = useAuth();
   const { language, formatNumber } = useLanguage();
   const [offers, setOffers] = useState<DealOffer[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
@@ -27,7 +27,7 @@ export const OffersView: React.FC = () => {
 
   const loadOffers = async () => {
     try {
-      const data = await fetchOffers('user-farmer-1');
+      const data = await fetchOffers(user?.id || 'user-farmer-1');
       setOffers(data);
     } catch (err) {
       console.error('Error fetching offers:', err);
@@ -38,7 +38,7 @@ export const OffersView: React.FC = () => {
 
   useEffect(() => {
     loadOffers();
-  }, []);
+  }, [user?.id]);
 
   const handleAccept = async (offerId: string) => {
     try {
@@ -199,7 +199,7 @@ export const OffersView: React.FC = () => {
 
                 <div className="p-3 rounded-xl bg-slate-50 border border-slate-100">
                   <span className="text-slate-400 block text-[10px] uppercase font-bold mb-0.5">
-                    Payment & Escrow Security
+                    Payment Terms & Settlement
                   </span>
                   <span className="font-bold text-slate-800">{offer.paymentTerms}</span>
                   <span className="text-[11px] text-slate-500 block mt-0.5">
@@ -237,7 +237,7 @@ export const OffersView: React.FC = () => {
                       className="px-5 py-2 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold transition-all shadow-xs flex items-center gap-1.5"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      <span>Accept & Initiate Deal Escrow</span>
+                      <span>Accept & Start Deal Workflow</span>
                     </button>
                   </div>
                 )}
@@ -263,10 +263,10 @@ export const OffersView: React.FC = () => {
             पायरी ३ पूर्ण झाली? (Completed Step 3?)
           </div>
           <h4 className="text-base font-bold font-serif">
-            आता झालेला सौदा व बँक पेमेंट तपासा (Track Deals & Escrow Payment)
+                    आता झालेला सौदा व बँक पेमेंट तपासा (Track Deals & Bank Payment)
           </h4>
           <p className="text-xs text-emerald-100/80 mt-0.5 max-w-2xl">
-            खरेदीदाराने मंजूर केलेला सौदा, वाहनाचे थेट लोकेशन आणि बँकेतील सुरक्षित एस्क्रो पेमेंट तपासा.
+            खरेदीदाराने मंजूर केलेला सौदा, वाहनाचे थेट लोकेशन आणि बँक पेमेंटची नोंद तपासा.
           </p>
         </div>
         <button

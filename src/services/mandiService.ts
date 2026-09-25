@@ -11,7 +11,8 @@ import { MandiObservation, MarketTrendAnalysis, MspInformation } from '../types.
 import { MAHARASHTRA_MANDI_DATA } from '../../server/data/mandiData.js';
 
 export const DATA_GOV_CONFIG = {
-  apiKey: '579b464db66ec23bdd000001102dab9c73af4c64777dbb5f82597d44',
+  // The API key stays server-side in .env; the browser only calls the proxy.
+  apiKey: '',
   resourceId: '9ef84268-d588-465a-a308-a864a43d0070',
   targetState: 'Maharashtra',
   endpoint: 'https://api.data.gov.in/resource/9ef84268-d588-465a-a308-a864a43d0070',
@@ -138,7 +139,7 @@ export async function getGovMandiApiStatus(): Promise<GovMandiApiStatus> {
       lastFetchedAt: new Date().toISOString(),
       lastUpdatedDateStr: new Date().toLocaleDateString('en-GB'),
       stateTarget: DATA_GOV_CONFIG.targetState,
-      apiKeyConfigured: true,
+      apiKeyConfigured: false,
     };
   }
   return res.json();

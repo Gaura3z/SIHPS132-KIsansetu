@@ -17,6 +17,7 @@ import {
   Compass,
   PackageCheck,
   MessageSquareDiff,
+  Eye,
 } from 'lucide-react';
 import { fetchProduceLots, fetchFarmerMatches, createOffer } from '../../services/api.js';
 import { MatchResult, ProduceLot } from '../../types.js';
@@ -27,7 +28,7 @@ import { GoogleRouteModal } from '../common/GoogleRouteModal.js';
 import { getGoogleMapsDirectionsUrl } from '../../utils/googleMapsLoader.js';
 
 export const BuyerDiscoveryView: React.FC = () => {
-  const { setActiveTab, selectedTargetBuyerId, setSelectedTargetBuyerId } = useAuth();
+  const { user, setActiveTab, selectedTargetBuyerId, setSelectedTargetBuyerId } = useAuth();
   const { language, formatNumber } = useLanguage();
   const [lots, setLots] = useState<ProduceLot[]>([]);
   const [selectedLotId, setSelectedLotId] = useState<string>('');
@@ -39,7 +40,7 @@ export const BuyerDiscoveryView: React.FC = () => {
   useEffect(() => {
     async function loadData() {
       try {
-        const lotData = await fetchProduceLots('user-farmer-1');
+        const lotData = await fetchProduceLots(user?.id || 'user-farmer-1');
         setLots(lotData);
         if (lotData.length > 0) {
           const firstLotId = lotData[0].id;
@@ -53,7 +54,7 @@ export const BuyerDiscoveryView: React.FC = () => {
       }
     }
     loadData();
-  }, []);
+  }, [user?.id]);
 
   const loadMatchesForLot = async (lotId: string) => {
     try {
@@ -193,12 +194,18 @@ export const BuyerDiscoveryView: React.FC = () => {
         </div>
       )}
 
-      {/* Matching Criteria Breakdown Card */}
-      <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 space-y-2">
-        <div className="flex items-center gap-2 font-bold text-slate-800">
-          <Sparkles className="w-4 h-4 text-emerald-600" />
-          <span>Transparent 100-Point Scoring Algorithm Formula</span>
-        </div>
+      {/* Matching criteria stays available without taking over the page. */}
+      <details className="group rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600">
+        <summary className="flex cursor-pointer list-none items-center gap-2 p-3 font-bold text-slate-800">
+          <Eye className="w-4 h-4 text-emerald-600" />
+          <span>View how buyers are matched</span>
+          <span className="ml-auto text-slate-400 group-open:rotate-180 transition-transform">⌄</span>
+        </summary>
+        <div className="space-y-2 px-3 pb-3">
+          <div className="flex items-center gap-2 font-bold text-slate-800">
+            <Sparkles className="w-4 h-4 text-emerald-600" />
+            <span>100-point matching formula</span>
+          </div>
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 font-mono text-[11px] text-slate-700">
           <div className="p-2 rounded bg-white border border-slate-200">
             <span className="font-bold block text-slate-900">Price Alignment: 40%</span>
@@ -214,10 +221,11 @@ export const BuyerDiscoveryView: React.FC = () => {
           </div>
           <div className="p-2 rounded bg-white border border-slate-200">
             <span className="font-bold block text-slate-900">Buyer Trust: 15%</span>
-            <span>GST & 100% Escrow funding</span>
+            <span>GST & payment terms recorded</span>
           </div>
         </div>
-      </div>
+        </div>
+      </details>
 
       {/* Matched Buyers List */}
       {selectedTargetBuyerId && (
@@ -309,7 +317,13 @@ export const BuyerDiscoveryView: React.FC = () => {
               </div>
             </div>
 
-            {/* Subscores Grid */}
+            {/* Subscores and reasons are available on demand. */}
+            <details className="group">
+              <summary className="flex cursor-pointer list-none items-center gap-2 py-2 text-xs font-semibold text-emerald-700">
+                <Eye className="w-4 h-4" />
+                <span>View score details and match reasons</span>
+                <span className="text-slate-400 group-open:rotate-180 transition-transform">⌄</span>
+              </summary>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 py-4 text-xs font-mono">
               <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
                 <span className="text-slate-400 block text-[10px] uppercase font-sans font-bold">
@@ -349,13 +363,13 @@ export const BuyerDiscoveryView: React.FC = () => {
 
               <div className="p-2.5 rounded-xl bg-slate-50 border border-slate-100">
                 <span className="text-slate-400 block text-[10px] uppercase font-sans font-bold">
-                  Trust & Escrow (15%)
+                  Trust & payment history (15%)
                 </span>
                 <span className="font-bold text-slate-900 text-sm">
                   {item.scoreBreakdown.buyerTrustScore}/15
                 </span>
                 <span className="text-[10px] text-emerald-700 block font-sans font-semibold">
-                  100% Escrow Funded
+                  Payment terms recorded
                 </span>
               </div>
             </div>
@@ -370,11 +384,12 @@ export const BuyerDiscoveryView: React.FC = () => {
                 </div>
               ))}
             </div>
+            </details>
 
             {/* Action Bar */}
             <div className="mt-4 pt-3 border-t border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
               <span className="text-xs text-slate-500">
-                Payment Guarantee: <span className="font-semibold text-slate-800">100% Escrow on Verification</span>
+                Payment Terms: <span className="font-semibold text-slate-800">Bank payment after verified delivery</span>
               </span>
 
               <div className="flex items-center gap-2 flex-wrap">
@@ -408,10 +423,10 @@ export const BuyerDiscoveryView: React.FC = () => {
             पायरी ३ पूर्ण झाली? (Completed Step 3?)
           </div>
           <h4 className="text-base font-bold font-serif">
-            आता झालेला सौदा व बँक पेमेंट तपासा (Track Deals & Escrow Payment)
+            आता झालेला सौदा व बँक पेमेंट तपासा (Track Deals & Bank Payment)
           </h4>
           <p className="text-xs text-emerald-100/80 mt-0.5 max-w-2xl">
-            खरेदीदाराने मंजूर केलेला सौदा, वाहनाचे थेट लोकेशन आणि बँकेतील सुरक्षित एस्क्रो पेमेंट तपासा.
+            खरेदीदाराने मंजूर केलेला सौदा, वाहनाचे थेट लोकेशन आणि बँक पेमेंटची नोंद तपासा.
           </p>
         </div>
         <button
