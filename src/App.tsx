@@ -34,29 +34,6 @@ const MainLayout: React.FC = () => {
   const { role, activeTab, isAssistantOpen, setIsAssistantOpen, setActiveTab, isAuthenticated } = useAuth();
   const { language } = useLanguage();
 
-  // Keep the interface language clean. Legacy records contain explanatory
-  // translations in brackets; those are presentation-only and must never
-  // make the mobile cards wider or force extra scrolling.
-  React.useEffect(() => {
-    const root = document.getElementById('root');
-    if (!root) return;
-    const clean = () => {
-      const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
-      const nodes: Text[] = [];
-      let node: Node | null;
-      while ((node = walker.nextNode())) nodes.push(node as Text);
-      nodes.forEach((textNode) => {
-        const value = textNode.nodeValue || '';
-        const cleaned = value.replace(/\s*\([^()]*\)/g, '').replace(/[ \t]{2,}/g, ' ');
-        if (cleaned !== value) textNode.nodeValue = cleaned;
-      });
-    };
-    clean();
-    const observer = new MutationObserver(clean);
-    observer.observe(root, { childList: true, subtree: true, characterData: true });
-    return () => observer.disconnect();
-  }, [language]);
-
   // Audit role-based navigation and component state transitions
   React.useEffect(() => {
     console.log(`[KisanSetu Navigation] State Transition Verified -> Role: [${role}], ActiveTab: [${activeTab}], ContainerKey: [${role}-${activeTab}], Authenticated: [${isAuthenticated}]`);

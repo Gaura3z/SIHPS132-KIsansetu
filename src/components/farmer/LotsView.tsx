@@ -218,9 +218,9 @@ export const LotsView: React.FC = () => {
                     {lot.grade}
                   </Badge>
                 </div>
-                <div className="flex items-center gap-1.5">
+                <div className="flex items-center gap-1.5 shrink-0">
                   <span
-                    className={`text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full ${
+                    className={`text-[10px] font-bold tracking-wide px-2.5 py-0.5 rounded-full whitespace-nowrap ${
                       lot.status === 'AVAILABLE'
                         ? 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                         : lot.status === 'IN_DEAL'
@@ -228,7 +228,7 @@ export const LotsView: React.FC = () => {
                         : 'bg-amber-50 text-amber-700 border border-amber-200'
                     }`}
                   >
-                    {lot.status}
+                    {lot.status === 'AVAILABLE' ? '✓ Available' : lot.status === 'IN_DEAL' ? 'In Deal' : 'Pending'}
                   </span>
                   <button
                     type="button"

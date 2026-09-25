@@ -2,10 +2,16 @@ import { initializeApp, getApps } from 'firebase-admin/app';
 import { getAuth } from 'firebase-admin/auth';
 import firebaseConfig from '../../firebase-applet-config.json';
 
-if (!getApps().length) {
-  initializeApp({
-    projectId: firebaseConfig.projectId,
-  });
+let adminAuthInstance: any = null;
+try {
+  if (!getApps().length && firebaseConfig?.projectId) {
+    initializeApp({
+      projectId: firebaseConfig.projectId,
+    });
+  }
+  adminAuthInstance = getApps().length ? getAuth() : null;
+} catch (e) {
+  console.info('[Firebase Admin] Initialization bypassed:', e);
 }
 
-export const adminAuth = getAuth();
+export const adminAuth = adminAuthInstance;

@@ -1,437 +1,373 @@
-import React from 'react';
+import React, { useState } from 'react';
 import {
   LayoutDashboard,
+  Sprout,
   TrendingUp,
   Scale,
-  PackageCheck,
+  ShoppingBag,
+  FileCheck2,
+  Truck,
+  CreditCard,
+  Sparkles,
+  HelpCircle,
+  BookOpen,
+  Play,
+  Layers,
+  History,
+  Gavel,
+  Warehouse,
   Search,
   MessageSquareDiff,
-  FileCheck2,
-  Warehouse,
-  Building2,
-  Layers,
-  ShoppingBag,
-  Truck,
   Activity,
-  ShieldCheck,
-  Award,
-  Gavel,
-  History,
+  Award
 } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext.js';
 import { useLanguage } from '../../context/LanguageContext.js';
 import { UserRole } from '../../types.js';
 
-interface NavItem {
-  id: string;
-  label: { en: string; mr: string };
-  icon: any;
-  badge?: { en: string; mr: string };
-}
-
 export const Sidebar: React.FC = () => {
-  const { role, activeTab, setActiveTab } = useAuth();
-  const { language, t } = useLanguage();
+  const { role, activeTab, setActiveTab, setAssistantModalOpen } = useAuth();
+  const { language } = useLanguage();
+  const [showVideoModal, setShowVideoModal] = useState(false);
 
-  const farmerMainSteps: NavItem[] = [
-    {
-      id: 'market',
-      label: { en: '1. Market Prices', mr: '१. बाजारभाव' },
-      icon: TrendingUp,
-      badge: { en: 'Live', mr: 'थेट' },
-    },
-    {
-      id: 'net-realisation',
-      label: { en: '2. Best Selling Option', mr: '२. सर्वोत्तम विक्री पर्याय' },
-      icon: Scale,
-      badge: { en: 'Top 3', mr: 'शीर्ष ३' },
-    },
-    {
-      id: 'lots',
-      label: { en: '3. Find Buyers', mr: '३. खरेदीदार शोधा' },
-      icon: PackageCheck,
-    },
-    {
-      id: 'deals',
-      label: { en: '4. My Deal & Payment', mr: '४. माझा सौदा व पेमेंट' },
-      icon: FileCheck2,
-      badge: { en: 'Bank', mr: 'बँक' },
-    },
-    {
-      id: 'transport-hub',
-      label: { en: '5. Transport', mr: '५. वाहतूक' },
-      icon: Truck,
-      badge: { en: 'Dispatch', mr: 'वाहतूक' },
-    },
-  ];
-
-  const farmerToolsNav: NavItem[] = [
-    {
-      id: 'deal-history',
-      label: { en: 'Deal History & Audit Log', mr: 'सौद्यांचा इतिहास व नोंदी' },
-      icon: History,
-      badge: { en: 'Audit', mr: 'नोंद' },
-    },
-    {
-      id: 'grievance',
-      label: { en: 'Dispute & Grievance Desk', mr: 'तक्रार व वाद निवारण कक्ष' },
-      icon: Gavel,
-      badge: { en: 'APMC', mr: 'समिती' },
-    },
-    {
-      id: 'storage',
-      label: { en: 'Warehouses & Pledge Loans', mr: 'वैज्ञानिक वखार व तारण कर्ज' },
-      icon: Warehouse,
-    },
-  ];
-
-  const fpoNav: NavItem[] = [
-    {
-      id: 'dashboard',
-      label: { en: 'FPO Overview', mr: 'FPO आढावा' },
-      icon: LayoutDashboard,
-    },
-    {
-      id: 'aggregation',
-      label: { en: 'Produce Aggregation', mr: 'शेतमाल संकलन व गट' },
-      icon: Layers,
-      badge: { en: 'Pool', mr: 'एकत्रीकरण' },
-    },
-    {
-      id: 'market',
-      label: { en: 'Mandi Intelligence', mr: 'बाजार समिती दर' },
-      icon: TrendingUp,
-    },
-    {
-      id: 'fpo-demands',
-      label: { en: 'Bulk Institutional Demands', mr: 'मोठ्या खरेदीदार मागण्या' },
-      icon: ShoppingBag,
-    },
-    {
-      id: 'deals',
-      label: { en: 'Collective Deals', mr: 'एकत्रित सौदे' },
-      icon: FileCheck2,
-    },
-    {
-      id: 'deal-history',
-      label: { en: 'Deal History & Ledger', mr: 'सौद्यांचा इतिहास' },
-      icon: History,
-    },
-    {
-      id: 'grievance',
-      label: { en: 'Dispute & Conciliation', mr: 'तक्रार व लवाद कक्ष' },
-      icon: Gavel,
-    },
-    {
-      id: 'storage',
-      label: { en: 'FPO Warehousing', mr: 'FPO गोदाम साठवणूक' },
-      icon: Warehouse,
-    },
-  ];
-
-  const buyerNav: NavItem[] = [
-    {
-      id: 'dashboard',
-      label: { en: 'Procurement Desk', mr: 'खरेदी व्यवस्थापन' },
-      icon: LayoutDashboard,
-    },
-    {
-      id: 'buyer-demands',
-      label: { en: 'Post Demand', mr: 'नवीन मागणी नोंदवा' },
-      icon: ShoppingBag,
-      badge: { en: 'Active', mr: 'सक्रिय' },
-    },
-    {
-      id: 'buyer-matches',
-      label: { en: 'Source Farmer Lots', mr: 'शेतमाल शोध' },
-      icon: Search,
-    },
-    {
-      id: 'offers',
-      label: { en: 'Offers Sent', mr: 'पाठवलेले प्रस्ताव' },
-      icon: MessageSquareDiff,
-    },
-    {
-      id: 'deals',
-      label: { en: 'Payment & Delivery Tracking', mr: 'पेमेंट व वाहतूक ट्रॅकिंग' },
-      icon: FileCheck2,
-    },
-    {
-      id: 'deal-history',
-      label: { en: 'Contract History', mr: 'सौदे इतिहास' },
-      icon: History,
-    },
-    {
-      id: 'grievance',
-      label: { en: 'Dispute & Claims Desk', mr: 'तक्रार व नुकसानभरपाई' },
-      icon: Gavel,
-    },
-    {
-      id: 'market',
-      label: { en: 'Price Benchmark', mr: 'बाजारभाव तुलना' },
-      icon: TrendingUp,
-    },
-  ];
-
-  const logisticsNav: NavItem[] = [
-    {
-      id: 'dashboard',
-      label: { en: 'Logistics Desk', mr: 'वाहतूक व्यवस्थापन' },
-      icon: LayoutDashboard,
-    },
-    {
-      id: 'transport-hub',
-      label: { en: 'KisanSetu Transport Hub', mr: 'किसानसेतू वाहतूक केंद्र' },
-      icon: Truck,
-      badge: { en: 'Bookings', mr: 'मागण्या' },
-    },
-    {
-      id: 'deals',
-      label: { en: 'Active Transport Jobs', mr: 'सक्रिय वाहतूक कामे' },
-      icon: Truck,
-    },
-    {
-      id: 'deal-history',
-      label: { en: 'Trip History & Receipts', mr: 'वाहतूक इतिहास' },
-      icon: History,
-    },
-    {
-      id: 'storage',
-      label: { en: 'Warehouse Terminals', mr: 'गोदाम टर्मिनल्स' },
-      icon: Warehouse,
-    },
-  ];
-
-  const adminNav: NavItem[] = [
-    {
-      id: 'dashboard',
-      label: { en: 'State Command Center', mr: 'राज्य नियंत्रण केंद्र' },
-      icon: LayoutDashboard,
-    },
-    {
-      id: 'market',
-      label: { en: 'Mandi & APMC Oversight', mr: 'बाजार समिती नियंत्रण' },
-      icon: TrendingUp,
-    },
-    {
-      id: 'audit',
-      label: { en: '7/12 & GST Verification', mr: '७/१२ व GST पडताळणी' },
-      icon: ShieldCheck,
-      badge: { en: 'Audit', mr: 'तपासणी' },
-    },
-    {
-      id: 'deals',
-      label: { en: 'All Deals & Payment Ledger', mr: 'सर्व सौदे व पेमेंट खाते' },
-      icon: FileCheck2,
-    },
-    {
-      id: 'deal-history',
-      label: { en: 'State Trade History', mr: 'राज्य सौदे इतिहास' },
-      icon: History,
-      badge: { en: 'Audit', mr: 'नोंद' },
-    },
-    {
-      id: 'grievance',
-      label: { en: 'Dispute & APMC Conciliation', mr: 'वाद व APMC लवाद कक्ष' },
-      icon: Gavel,
-      badge: { en: 'Arbitrator', mr: 'लवाद' },
-    },
-    {
-      id: 'diagnostics',
-      label: { en: 'Agmarknet Sync & Health', mr: 'अ‍ॅगमार्कनेट सिंक स्थिती' },
-      icon: Activity,
-    },
-  ];
-
-  const getNavList = () => {
-    switch (role) {
-      case 'FPO':
-        return fpoNav;
-      case 'BUYER':
-        return buyerNav;
-      case 'LOGISTICS':
-        return logisticsNav;
-      case 'ADMIN':
-        return adminNav;
-      default:
-        return [];
-    }
-  };
-
-  const otherRoleNav = getNavList();
-
-  const getRoleHeader = () => {
-    if (role === 'FARMER') {
-      return language === 'mr' ? 'शेतकरी पोर्टल' : 'Farmer Portal';
-    }
-    const names: Record<UserRole, { en: string; mr: string }> = {
-      FARMER: { en: 'Farmer Portal', mr: 'शेतकरी पोर्टल' },
-      FPO: { en: 'FPO Workspace', mr: 'FPO कक्ष' },
-      BUYER: { en: 'Buyer Workspace', mr: 'खरेदीदार कक्ष' },
-      LOGISTICS: { en: 'Logistics Workspace', mr: 'वाहतूकदार कक्ष' },
-      ADMIN: { en: 'Admin Command Desk', mr: 'प्रशासक नियंत्रण कक्ष' },
-    };
-    return names[role][language];
-  };
-
-  return (
-    <aside className="w-64 shrink-0 hidden md:block">
-      <div className="sticky top-20 bg-white rounded-2xl border border-slate-200/90 p-3 shadow-xs space-y-3">
-        {/* Workspace title */}
-        <div className="px-3 pt-1 text-[10px] uppercase font-bold tracking-wider text-slate-400">
-          {getRoleHeader()}
-        </div>
-
-        {/* Farmer Specific Navigation */}
-        {role === 'FARMER' ? (
-          <div className="space-y-3">
-            {/* Home Dashboard */}
+  // If role is FARMER, use the exact navigation structure from Image 3
+  if (role === 'FARMER') {
+    return (
+      <aside className="w-64 shrink-0 hidden md:flex flex-col justify-between select-none">
+        <div className="space-y-6">
+          {/* 1. Dashboard (Active Green Button) */}
+          <div>
             <button
+              type="button"
               onClick={() => setActiveTab('dashboard')}
-              className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
+              className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl font-bold text-xs transition-all shadow-xs cursor-pointer ${
                 activeTab === 'dashboard'
-                  ? 'bg-emerald-700 text-white shadow-xs'
-                  : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
+                  ? 'bg-[#064e3b] text-white shadow-emerald-900/20'
+                  : 'bg-white hover:bg-slate-50 text-slate-700 border border-slate-200/80'
               }`}
             >
-              <div className="flex items-center gap-2.5 min-w-0">
-                <LayoutDashboard
-                  className={`w-4 h-4 shrink-0 ${
-                    activeTab === 'dashboard' ? 'text-white' : 'text-slate-500'
-                  }`}
-                />
-                <span className="truncate">{t.homeTab}</span>
-              </div>
+              <LayoutDashboard className="w-4 h-4 shrink-0" />
+              <span>{language === 'mr' ? 'डॅशबोर्ड (Dashboard)' : 'Dashboard'}</span>
+            </button>
+          </div>
+
+          {/* 2. SECTION: MY FARM */}
+          <div className="space-y-1">
+            <div className="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">
+              {language === 'mr' ? 'माझे शेत (MY FARM)' : 'MY FARM'}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('lots')}
+              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                activeTab === 'lots'
+                  ? 'bg-emerald-50 text-emerald-800 font-bold'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
+              }`}
+            >
+              <Sprout className="w-4 h-4 text-emerald-600" />
+              <span>{language === 'mr' ? 'माझा शेतमाल' : 'My Produce Lots'}</span>
             </button>
 
-            {/* 4 Core Selling Journey Steps Header */}
-            <div>
-              <div className="px-3 py-1 text-[10px] uppercase font-bold tracking-wider text-emerald-700 flex items-center justify-between">
-                <span>{t.sellingStepsHeader}</span>
-                <span className="text-[9px] bg-emerald-100 text-emerald-800 px-1.5 py-0.2 rounded font-mono">
-                  {language === 'mr' ? '१ ते ५' : '1 to 5'}
-                </span>
-              </div>
+            <button
+              type="button"
+              onClick={() => setActiveTab('market')}
+              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                activeTab === 'market' || activeTab === 'market-comparison'
+                  ? 'bg-emerald-50 text-emerald-800 font-bold'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
+              }`}
+            >
+              <TrendingUp className="w-4 h-4 text-emerald-600" />
+              <span>{language === 'mr' ? 'बाजारभाव व विश्लेषण' : 'Market & Price Insights'}</span>
+            </button>
 
-              <div className="space-y-1 mt-1">
-                {farmerMainSteps.map((item) => {
-                  const Icon = item.icon;
-                  const isActive = activeTab === item.id;
+            <button
+              type="button"
+              onClick={() => setActiveTab('net-realisation')}
+              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                activeTab === 'net-realisation' || activeTab === 'recommendations'
+                  ? 'bg-emerald-50 text-emerald-800 font-bold'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
+              }`}
+            >
+              <Scale className="w-4 h-4 text-emerald-600" />
+              <span>{language === 'mr' ? 'सर्वोत्तम विक्री पर्याय' : 'Best Selling Options'}</span>
+            </button>
 
-                  return (
-                    <button
-                      key={item.id}
-                      onClick={() => setActiveTab(item.id)}
-                      className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                        isActive
-                          ? 'bg-emerald-50 border border-emerald-300 text-emerald-900 font-bold shadow-2xs'
-                          : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <Icon
-                          className={`w-4 h-4 shrink-0 ${
-                            isActive ? 'text-emerald-700' : 'text-slate-500'
-                          }`}
-                        />
-                        <span className="truncate">{item.label[language]}</span>
-                      </div>
-                      {item.badge && (
-                        <span
-                          className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
-                            isActive
-                              ? 'bg-emerald-200 text-emerald-800'
-                              : 'bg-slate-100 text-slate-600'
-                          }`}
-                        >
-                          {item.badge[language]}
-                        </span>
-                      )}
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
-            {/* Additional Tools */}
-            <div className="pt-2 border-t border-slate-100">
-              <div className="px-3 py-1 text-[10px] uppercase font-bold tracking-wider text-slate-400">
-                {t.toolsHeader}
-              </div>
-
-              <div className="space-y-1 mt-1">
-                {farmerToolsNav.map((item) => {
-                  const Icon = item.icon;
-                  const isActive = activeTab === item.id;
-
-                  return (
-                    <button
-                      key={item.id}
-                      onClick={() => setActiveTab(item.id)}
-                      className={`w-full flex items-center justify-between px-3 py-2 rounded-xl text-xs font-medium transition-all cursor-pointer ${
-                        isActive
-                          ? 'bg-emerald-50 border border-emerald-300 text-emerald-900 font-bold'
-                          : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900'
-                      }`}
-                    >
-                      <div className="flex items-center gap-2.5 min-w-0">
-                        <Icon
-                          className={`w-4 h-4 shrink-0 ${
-                            isActive ? 'text-emerald-700' : 'text-slate-400'
-                          }`}
-                        />
-                        <span className="truncate">{item.label[language]}</span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-
+            <button
+              type="button"
+              onClick={() => setActiveTab('offers')}
+              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                activeTab === 'offers' || activeTab === 'matches'
+                  ? 'bg-emerald-50 text-emerald-800 font-bold'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
+              }`}
+            >
+              <ShoppingBag className="w-4 h-4 text-emerald-600" />
+              <span>{language === 'mr' ? 'खरेदीदार ऑफर्स व मॅच' : 'Buyer Offers & Matching'}</span>
+            </button>
           </div>
-        ) : (
-          /* Other Roles Navigation */
-          <div className="space-y-1">
-            {otherRoleNav.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id;
 
-              return (
+          {/* 3. SECTION: TRANSACTION */}
+          <div className="space-y-1">
+            <div className="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">
+              {language === 'mr' ? 'व्यवहार (TRANSACTION)' : 'TRANSACTION'}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('deals')}
+              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                activeTab === 'deals'
+                  ? 'bg-emerald-50 text-emerald-800 font-bold'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
+              }`}
+            >
+              <FileCheck2 className="w-4 h-4 text-emerald-600" />
+              <span>{language === 'mr' ? 'माझे सौदे' : 'My Deals'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('transport-hub')}
+              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                activeTab === 'transport-hub' || activeTab === 'bookings'
+                  ? 'bg-emerald-50 text-emerald-800 font-bold'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
+              }`}
+            >
+              <Truck className="w-4 h-4 text-emerald-600" />
+              <span>{language === 'mr' ? 'वाहतूक व डिलिव्हरी' : 'Transport & Delivery'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('deals')}
+              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                activeTab === 'payments'
+                  ? 'bg-emerald-50 text-emerald-800 font-bold'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
+              }`}
+            >
+              <CreditCard className="w-4 h-4 text-emerald-600" />
+              <span>{language === 'mr' ? 'पेमेंट्स' : 'Payments'}</span>
+            </button>
+          </div>
+
+          {/* 4. SECTION: SUPPORT */}
+          <div className="space-y-1">
+            <div className="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">
+              {language === 'mr' ? 'मदत व सहाय्य (SUPPORT)' : 'SUPPORT'}
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setAssistantModalOpen(true)}
+              className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:text-slate-900 hover:bg-slate-100/70 transition-colors cursor-pointer"
+            >
+              <Sparkles className="w-4 h-4 text-emerald-600" />
+              <span>{language === 'mr' ? 'AI सहाय्यक' : 'AI Assistant'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('grievance')}
+              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                activeTab === 'grievance'
+                  ? 'bg-emerald-50 text-emerald-800 font-bold'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
+              }`}
+            >
+              <HelpCircle className="w-4 h-4 text-emerald-600" />
+              <span>{language === 'mr' ? 'तक्रार निवारण व मदत' : 'Grievance / Help'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setActiveTab('storage')}
+              className={`w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold transition-colors cursor-pointer ${
+                activeTab === 'storage'
+                  ? 'bg-emerald-50 text-emerald-800 font-bold'
+                  : 'text-slate-600 hover:text-slate-900 hover:bg-slate-100/70'
+              }`}
+            >
+              <BookOpen className="w-4 h-4 text-emerald-600" />
+              <span>{language === 'mr' ? 'मार्गदर्शक माहिती व वखारी' : 'Learning & Guides'}</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Promo Card at Bottom (Matching Image 3) */}
+        <div className="mt-8 relative rounded-2xl overflow-hidden shadow-sm border border-emerald-200/80 bg-gradient-to-b from-emerald-100/90 via-emerald-50 to-white p-4">
+          <div className="relative z-10">
+            <h4 className="font-extrabold text-slate-900 text-xs tracking-tight">
+              Better Markets Higher Returns
+            </h4>
+            <p className="text-[11px] text-slate-600 mt-1 leading-snug">
+              Transparent information. Verified buyers. Smarter decisions.
+            </p>
+            <button
+              type="button"
+              onClick={() => setShowVideoModal(true)}
+              className="mt-3 w-full py-2 px-3 bg-white hover:bg-slate-50 text-slate-900 font-bold rounded-xl text-[11px] border border-slate-200 shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+            >
+              <Play className="w-3 h-3 fill-slate-900 text-slate-900" />
+              <span>Watch How It Works</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Video Tutorial Modal */}
+        {showVideoModal && (
+          <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+            <div className="bg-white rounded-3xl p-6 max-w-md w-full shadow-2xl animate-in zoom-in-95">
+              <div className="flex items-center justify-between mb-3">
+                <h3 className="font-bold text-slate-900 text-sm">How KisanSetu Works</h3>
                 <button
-                  key={item.id}
-                  onClick={() => setActiveTab(item.id)}
-                  className={`w-full flex items-center justify-between px-3 py-2.5 rounded-xl text-xs font-semibold transition-all cursor-pointer ${
-                    isActive
-                      ? 'bg-emerald-700 text-white shadow-xs'
-                      : 'text-slate-700 hover:bg-slate-100 hover:text-slate-900'
-                  }`}
+                  onClick={() => setShowVideoModal(false)}
+                  className="text-slate-400 hover:text-slate-600 font-bold text-xs"
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <Icon
-                      className={`w-4 h-4 shrink-0 ${
-                        isActive ? 'text-white' : 'text-slate-500'
-                      }`}
-                    />
-                    <span className="truncate">{item.label[language]}</span>
-                  </div>
-                  {item.badge && (
-                    <span
-                      className={`text-[9px] font-bold px-1.5 py-0.5 rounded ${
-                        isActive
-                          ? 'bg-emerald-800 text-white'
-                          : 'bg-slate-100 text-slate-600'
-                      }`}
-                    >
-                      {item.badge[language]}
-                    </span>
-                  )}
+                  ✕
                 </button>
-              );
-            })}
+              </div>
+              <p className="text-xs text-slate-600 mb-4 leading-relaxed">
+                KisanSetu links your farmgate directly to verified buyers, computes real net realization deducting APMC fees and transport, and safeguards payment via APMC rules.
+              </p>
+              <div className="bg-slate-100 rounded-xl aspect-16/9 flex flex-col items-center justify-center text-slate-500">
+                <Play className="w-10 h-10 text-emerald-600 mb-2" />
+                <span className="text-xs font-semibold">1-Minute Video Guide Available</span>
+              </div>
+              <button
+                onClick={() => setShowVideoModal(false)}
+                className="mt-4 w-full py-2.5 bg-emerald-600 text-white font-bold rounded-xl text-xs"
+              >
+                Close Guide
+              </button>
+            </div>
           </div>
         )}
-      </div>
+      </aside>
+    );
+  }
 
+  // Fallback sidebar for FPO, Buyer, Logistics, and Admin roles
+  return (
+    <aside className="w-64 shrink-0 hidden md:flex flex-col justify-between select-none">
+      <div className="space-y-4">
+        <button
+          type="button"
+          onClick={() => setActiveTab('dashboard')}
+          className={`w-full flex items-center gap-3 px-4 py-3 rounded-2xl font-bold text-xs transition-all shadow-xs cursor-pointer ${
+            activeTab === 'dashboard'
+              ? 'bg-[#064e3b] text-white'
+              : 'bg-white hover:bg-slate-50 text-slate-700 border border-slate-200/80'
+          }`}
+        >
+          <LayoutDashboard className="w-4 h-4 shrink-0" />
+          <span>{role} Portal Overview</span>
+        </button>
+
+        <div className="space-y-1">
+          <div className="px-3 text-[10px] font-extrabold uppercase tracking-wider text-slate-400 mb-2">
+            Workspace Tools
+          </div>
+
+          {role === 'FPO' && (
+            <>
+              <button
+                type="button"
+                onClick={() => setActiveTab('aggregation')}
+                className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100"
+              >
+                <Layers className="w-4 h-4 text-amber-600" />
+                <span>Produce Aggregation</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('market')}
+                className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100"
+              >
+                <TrendingUp className="w-4 h-4 text-amber-600" />
+                <span>Mandi Rates</span>
+              </button>
+            </>
+          )}
+
+          {role === 'BUYER' && (
+            <>
+              <button
+                type="button"
+                onClick={() => setActiveTab('buyer-demands')}
+                className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100"
+              >
+                <ShoppingBag className="w-4 h-4 text-blue-600" />
+                <span>Post Sourcing Demand</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('offers')}
+                className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100"
+              >
+                <MessageSquareDiff className="w-4 h-4 text-blue-600" />
+                <span>Active Offers</span>
+              </button>
+            </>
+          )}
+
+          {role === 'LOGISTICS' && (
+            <>
+              <button
+                type="button"
+                onClick={() => setActiveTab('transport-hub')}
+                className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100"
+              >
+                <Truck className="w-4 h-4 text-purple-600" />
+                <span>Dispatch & Driver Jobs</span>
+              </button>
+            </>
+          )}
+
+          {role === 'ADMIN' && (
+            <>
+              <button
+                type="button"
+                onClick={() => setActiveTab('data-audit')}
+                className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100"
+              >
+                <Activity className="w-4 h-4 text-slate-600" />
+                <span>APMC Audit Ledger</span>
+              </button>
+            </>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('deals')}
+            className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100"
+          >
+            <FileCheck2 className="w-4 h-4 text-emerald-600" />
+            <span>Deals & Payments</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('deal-history')}
+            className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100"
+          >
+            <History className="w-4 h-4 text-emerald-600" />
+            <span>Audit History</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('grievance')}
+            className="w-full flex items-center gap-3 px-3.5 py-2.5 rounded-xl text-xs font-semibold text-slate-600 hover:bg-slate-100"
+          >
+            <Gavel className="w-4 h-4 text-emerald-600" />
+            <span>Dispute Redressal</span>
+          </button>
+        </div>
+      </div>
     </aside>
   );
 };

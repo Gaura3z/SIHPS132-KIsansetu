@@ -49,16 +49,31 @@ interface MarketComparisonItem {
   isRealLiveApiData: boolean;
 }
 
+const DISTRICT_COORDS: Record<string, { lat: number; lng: number }> = {
+  Nashik: { lat: 19.9975, lng: 73.7898 },
+  Solapur: { lat: 17.6599, lng: 75.9064 },
+  Pune: { lat: 18.5204, lng: 73.8567 },
+  Amravati: { lat: 20.9320, lng: 77.7523 },
+  Nagpur: { lat: 21.1458, lng: 79.0882 },
+  Latur: { lat: 18.4088, lng: 76.5604 },
+  Jalgaon: { lat: 21.0077, lng: 75.5626 },
+  'Chhatrapati Sambhajinagar': { lat: 19.8762, lng: 75.3433 },
+  Ahilyanagar: { lat: 19.0952, lng: 74.7496 },
+  Kolhapur: { lat: 16.7050, lng: 74.2433 },
+};
+
 export const MarketComparisonView: React.FC = () => {
   const [commodity, setCommodity] = useState<string>('Onion');
+  const [originDistrict, setOriginDistrict] = useState<string>('Nashik');
   const [markets, setMarkets] = useState<MarketComparisonItem[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
   const [selectedMarketForFormula, setSelectedMarketForFormula] = useState<MarketComparisonItem | null>(null);
 
-  const loadData = async (comm: string) => {
+  const loadData = async (comm: string, dist: string = originDistrict) => {
     setLoading(true);
     try {
-      const res = await fetchMarketComparison(comm);
+      const coords = DISTRICT_COORDS[dist] || DISTRICT_COORDS['Nashik'];
+      const res = await fetchMarketComparison(comm, coords.lat, coords.lng);
       setMarkets(res.markets);
     } catch (err) {
       console.error('Failed to load market comparison:', err);
@@ -68,8 +83,8 @@ export const MarketComparisonView: React.FC = () => {
   };
 
   useEffect(() => {
-    loadData(commodity);
-  }, [commodity]);
+    loadData(commodity, originDistrict);
+  }, [commodity, originDistrict]);
 
   return (
     <div className="space-y-6 animate-in fade-in duration-300">
@@ -94,9 +109,23 @@ export const MarketComparisonView: React.FC = () => {
             </p>
           </div>
 
-          {/* Commodity Selector */}
-          <div className="flex items-center gap-2 bg-emerald-950/60 p-2 rounded-xl border border-emerald-600/40">
-            <span className="text-xs font-bold text-emerald-200 shrink-0">Commodity:</span>
+          {/* Origin District & Commodity Selectors */}
+          <div className="flex flex-wrap items-center gap-2 bg-emerald-950/60 p-2 rounded-xl border border-emerald-600/40">
+            <span className="text-xs font-bold text-emerald-200 shrink-0">Origin:</span>
+            <select
+              value={originDistrict}
+              onChange={(e) => setOriginDistrict(e.target.value)}
+              className="bg-emerald-900 text-white text-xs font-bold px-2.5 py-1.5 rounded-lg border border-emerald-500/50 focus:outline-none focus:ring-1 focus:ring-emerald-400"
+              title="Origin District"
+            >
+              {Object.keys(DISTRICT_COORDS).map((d) => (
+                <option key={d} value={d}>
+                  {d}
+                </option>
+              ))}
+            </select>
+
+            <span className="text-xs font-bold text-emerald-200 shrink-0 ml-1">Crop:</span>
             <select
               value={commodity}
               onChange={(e) => setCommodity(e.target.value)}
@@ -110,7 +139,7 @@ export const MarketComparisonView: React.FC = () => {
               <option value="Gram/Chana">Gram/Chana (हरभरा)</option>
             </select>
             <button
-              onClick={() => loadData(commodity)}
+              onClick={() => loadData(commodity, originDistrict)}
               className="p-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-700 text-emerald-100 transition-colors"
               title="Refresh live data"
             >

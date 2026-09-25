@@ -49,5 +49,21 @@ if (pool) {
   }
 }
 
+if (!dbInstance) {
+  const noOp = {
+    findMany: async () => [],
+    findFirst: async () => null,
+    findUnique: async () => null,
+    create: async (d: any) => d?.data ?? {},
+    update: async (d: any) => d?.data ?? {},
+    delete: async () => ({}),
+  };
+  dbInstance = new Proxy({}, {
+    get: (_, prop) => prop === 'query'
+      ? new Proxy({}, { get: () => noOp })
+      : async () => [],
+  });
+}
+
 export const db = dbInstance;
 
