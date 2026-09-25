@@ -19,6 +19,7 @@ import { Badge } from '../common/Badge.js';
 import { ProvenanceBadge } from '../common/ProvenanceBadge.js';
 
 interface MarketComparisonItem {
+  id?: string;
   market: string;
   district: string;
   state: string;
@@ -179,9 +180,11 @@ export const MarketComparisonView: React.FC = () => {
                   const isTopRank = idx === 0 && m.netRealizationPerQtl !== null;
                   const hasTransport = m.transportCostPerQtl !== null;
 
+                  const rowKey = m.id || `${m.market}-${m.district}-${m.variety}-${idx}`;
+
                   return (
                     <tr
-                      key={m.market}
+                      key={rowKey}
                       className={`hover:bg-slate-50/80 transition-colors ${
                         isTopRank ? 'bg-emerald-50/40 font-semibold' : ''
                       }`}

@@ -2,6 +2,7 @@ import dotenv from 'dotenv';
 dotenv.config();
 
 import express from 'express';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { createServer as createViteServer } from 'vite';
@@ -79,8 +80,12 @@ import {
   getTransactionRecords,
 } from './server/services/dbService.js';
 
-const __filename = fileURLToPath(import.meta.url);
-const __dirname = path.dirname(__filename);
+const currentFilename = typeof __filename !== 'undefined'
+  ? __filename
+  : (typeof import.meta !== 'undefined' && import.meta.url ? fileURLToPath(import.meta.url) : '');
+const currentDirname = typeof __dirname !== 'undefined'
+  ? __dirname
+  : (currentFilename ? path.dirname(currentFilename) : process.cwd());
 
 // Known APMC Market Coordinates in Maharashtra for Market Comparison
 const APMC_COORDINATES: Record<string, { lat: number; lng: number }> = {
@@ -102,7 +107,7 @@ const APMC_COORDINATES: Record<string, { lat: number; lng: number }> = {
 
 async function startServer() {
   const app = express();
-  const PORT = 3000;
+  const PORT = process.env.PORT ? parseInt(process.env.PORT, 10) : 3000;
 
   app.use(express.json());
 
@@ -561,6 +566,7 @@ async function startServer() {
         const trend = generateDynamicMarketTrend(commStr, mandi.marketName, mandiRecords);
 
         return {
+          id: mandi.id || `mandi-${mandi.marketName.toLowerCase().replace(/[^a-z0-9]/g, '-')}-${mandi.variety.toLowerCase().replace(/[^a-z0-9]/g, '-')}`,
           market: mandi.marketName,
           district: mandi.district,
           state: mandi.state,
@@ -1156,18 +1162,35 @@ async function startServer() {
   // ==========================================
   // 16. VITE MIDDLEWARE (DEV) OR STATIC FILES (PROD)
   // ==========================================
-  if (process.env.NODE_ENV !== 'production') {
-    const vite = await createViteServer({
-      server: { middlewareMode: true },
-      appType: 'spa',
-    });
-    app.use(vite.middlewares);
-  } else {
-    const distPath = path.join(process.cwd(), 'dist');
+  const distPath = path.join(process.cwd(), 'dist');
+  const hasBuiltDist = fs.existsSync(path.join(distPath, 'index.html'));
+
+  if (process.env.NODE_ENV === 'production' && hasBuiltDist) {
     app.use(express.static(distPath));
     app.get('*', (req, res) => {
       res.sendFile(path.join(distPath, 'index.html'));
     });
+  } else if (hasBuiltDist && process.env.NODE_ENV !== 'development') {
+    app.use(express.static(distPath));
+    app.get('*', (req, res) => {
+      res.sendFile(path.join(distPath, 'index.html'));
+    });
+  } else {
+    try {
+      const vite = await createViteServer({
+        server: { middlewareMode: true },
+        appType: 'spa',
+      });
+      app.use(vite.middlewares);
+    } catch (viteErr) {
+      console.warn('Vite middleware initialization notice:', viteErr);
+      if (hasBuiltDist) {
+        app.use(express.static(distPath));
+        app.get('*', (req, res) => {
+          res.sendFile(path.join(distPath, 'index.html'));
+        });
+      }
+    }
   }
 
   app.listen(PORT, '0.0.0.0', () => {
