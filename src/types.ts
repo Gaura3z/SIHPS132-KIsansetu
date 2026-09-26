@@ -46,6 +46,8 @@ export interface ProduceLot {
   farmerName: string;
   farmerPhone: string;
   fpoId?: string;
+  /** Explicit farmer consent is required before an FPO can pool a newly created lot. */
+  fpoApprovalStatus?: 'PENDING' | 'APPROVED' | 'REJECTED';
   crop: ProduceCrop;
   variety: string;
   grade: QualityGrade;

@@ -239,9 +239,14 @@ export async function createApp() {
   // ==========================================
   app.get('/api/lots', async (req, res) => {
     try {
+      const actor = getRequestUser(req);
       const { farmerId, crop, status } = req.query;
+      // Never trust a client-supplied farmerId. A farmer can only see their own lots.
+      const effectiveFarmerId = actor.role === 'FARMER'
+        ? actor.id
+        : (farmerId ? String(farmerId) : undefined);
       const result = await getProduceLots(
-        farmerId ? String(farmerId) : undefined,
+        effectiveFarmerId,
         crop ? String(crop) : undefined,
         status ? String(status) : undefined
       );
@@ -256,6 +261,10 @@ export async function createApp() {
     try {
       const lot = await getProduceLotById(req.params.id);
       if (!lot) return res.status(404).json({ error: 'Produce lot not found' });
+      const actor = getRequestUser(req);
+      if (actor.role === 'FARMER' && lot.farmerId !== actor.id) {
+        return res.status(403).json({ error: 'You can only view your own produce lots.' });
+      }
       res.json(lot);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -296,10 +305,15 @@ export async function createApp() {
   // ==========================================
   app.get('/api/demands', async (req, res) => {
     try {
+      const actor = getRequestUser(req);
       const { crop, buyerId } = req.query;
+      // Buyers may only access their own private demand records.
+      const effectiveBuyerId = actor.role === 'BUYER'
+        ? actor.id
+        : (buyerId ? String(buyerId) : undefined);
       const result = await getBuyerDemands(
         crop ? String(crop) : undefined,
-        buyerId ? String(buyerId) : undefined
+        effectiveBuyerId
       );
       res.json(result);
     } catch (err: any) {
@@ -393,9 +407,31 @@ export async function createApp() {
     }
   });
 
+  // Farmer-controlled consent for FPO aggregation. The FPO cannot self-approve a lot.
+  app.patch('/api/lots/:id/fpo-approval', async (req, res) => {
+    try {
+      if (!requireRoles(req, res, ['FARMER'])) return;
+      const lot = await getProduceLotById(req.params.id);
+      if (!lot || lot.farmerId !== getRequestUser(req).id) {
+        return res.status(404).json({ error: 'Produce lot not found for this farmer.' });
+      }
+      const approved = req.body?.approved === true;
+      lot.fpoApprovalStatus = approved ? 'APPROVED' : 'REJECTED';
+      res.json(lot);
+    } catch (err: any) {
+      res.status(400).json({ error: err.message });
+    }
+  });
+
   app.get('/api/aggregation/batches', async (req, res) => {
     try {
-      const requestedFpoId = req.query.fpoId ? String(req.query.fpoId) : undefined;
+      const actor = getRequestUser(req);
+      if (!['FPO', 'ADMIN'].includes(actor.role)) {
+        return res.status(403).json({ error: 'Only FPO users can view aggregation batches.' });
+      }
+      const requestedFpoId = actor.role === 'FPO'
+        ? actor.id
+        : (req.query.fpoId ? String(req.query.fpoId) : undefined);
       res.json(await getAggregationBatches(requestedFpoId));
     } catch (err: any) {
       res.status(500).json({ error: err.message || 'Failed to load aggregation batches' });
@@ -451,10 +487,18 @@ export async function createApp() {
   // ==========================================
   app.get('/api/deals', async (req, res) => {
     try {
+      const actor = getRequestUser(req);
       const { farmerId, buyerId } = req.query;
+      // Deal history is private to its farmer/buyer. Admins may audit all records.
+      const effectiveFarmerId = actor.role === 'FARMER'
+        ? actor.id
+        : (farmerId ? String(farmerId) : undefined);
+      const effectiveBuyerId = actor.role === 'BUYER'
+        ? actor.id
+        : (buyerId ? String(buyerId) : undefined);
       const result = await getDeals(
-        farmerId ? String(farmerId) : undefined,
-        buyerId ? String(buyerId) : undefined
+        effectiveFarmerId,
+        effectiveBuyerId
       );
       res.json(result);
     } catch (err: any) {
@@ -467,6 +511,10 @@ export async function createApp() {
     try {
       const deal = await getDealById(req.params.id);
       if (!deal) return res.status(404).json({ error: 'Deal not found' });
+      const actor = getRequestUser(req);
+      if (actor.role !== 'ADMIN' && deal.farmerId !== actor.id && deal.buyerId !== actor.id) {
+        return res.status(403).json({ error: 'You can only view deals you participate in.' });
+      }
       res.json(deal);
     } catch (err: any) {
       res.status(500).json({ error: err.message });

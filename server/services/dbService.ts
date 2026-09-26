@@ -209,6 +209,9 @@ export async function createAggregationBatch(lotIds: string[], actorUser: UserPr
   if (!['FPO', 'ADMIN'].includes(actorUser.role)) throw new Error('Only an FPO can create an aggregation batch.');
   const selectedLots = lotIds.map((id) => inMemoryProduceLots.find((lot) => lot.id === id)).filter(Boolean) as ProduceLot[];
   if (selectedLots.length !== lotIds.length || selectedLots.length === 0) throw new Error('Select valid available farmer lots.');
+  if (selectedLots.some((lot) => lot.fpoApprovalStatus === 'PENDING' || lot.fpoApprovalStatus === 'REJECTED')) {
+    throw new Error('Farmer approval is required before this lot can be added to an FPO batch.');
+  }
   if (selectedLots.some((lot) => lot.quantityQuintals <= 0 || lot.status === 'SOLD' || lot.status === 'IN_DEAL')) {
     throw new Error('One or more selected lots are no longer available. Refresh and try again.');
   }
@@ -897,6 +900,7 @@ export async function createProduceLot(data: Partial<ProduceLot>, actorUser: Use
     farmerName: actorUser.name,
     farmerPhone: actorUser.phone,
     fpoId: actorUser.fpoName ? 'fpo-sahyadri' : undefined,
+    fpoApprovalStatus: actorUser.fpoName ? 'PENDING' : undefined,
     crop: data.crop || 'Onion',
     variety: data.variety || 'Standard FAQ Local',
     grade: data.grade || 'Grade A',
