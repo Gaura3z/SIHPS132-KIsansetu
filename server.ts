@@ -1579,4 +1579,22 @@ if (process.env.VERCEL !== '1') {
     console.error('KisanSetu server failed to start:', err);
     process.exitCode = 1;
   });
+
+  // Approximate location fallback for browsers/devices that do not expose GPS.
+  // It is used only after the user explicitly presses "Where is my location".
+  app.get('/api/maps/approximate-location', async (_req, res) => {
+    try {
+      const response = await fetch('https://ipapi.co/json/');
+      if (!response.ok) return res.status(502).json({ error: 'Approximate location unavailable' });
+      const data: any = await response.json();
+      const lat = Number(data.latitude);
+      const lng = Number(data.longitude);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) {
+        return res.status(502).json({ error: 'Approximate location unavailable' });
+      }
+      res.json({ lat, lng, city: data.city, region: data.region, country: data.country_name, approximate: true });
+    } catch {
+      res.status(502).json({ error: 'Approximate location unavailable' });
+    }
+  });
 }

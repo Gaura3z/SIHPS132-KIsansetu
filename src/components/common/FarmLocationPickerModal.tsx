@@ -231,12 +231,25 @@ export const FarmLocationPickerModal: React.FC<FarmLocationPickerModalProps> = (
     };
     const handlePositionError = (error: GeolocationPositionError) => {
       console.warn('Geolocation error:', error);
-      setLocatingUser(false);
-      setLocationMessage(
-        error.code === error.PERMISSION_DENIED
-          ? 'Location permission was blocked. Allow location access in the browser and try again.'
-          : 'GPS was unavailable. Search your village or move the pin manually.'
-      );
+      if (error.code === error.PERMISSION_DENIED) {
+        setLocatingUser(false);
+        setLocationMessage('Location permission was blocked. Allow location access in the browser and try again.');
+        return;
+      }
+      // Some in-app browsers and desktops cannot provide GPS. Use a clearly
+      // labelled approximate network location so the user is not stuck at Latur.
+      fetch('/api/maps/approximate-location')
+        .then((res) => res.ok ? res.json() : Promise.reject(new Error('fallback unavailable')))
+        .then((data) => {
+          applyPosition({
+            coords: { latitude: data.lat, longitude: data.lng },
+          } as GeolocationPosition);
+          setLocationMessage(`Approximate location found near ${data.city || data.region || 'your area'}. Move the pin for exact placement.`);
+        })
+        .catch(() => {
+          setLocatingUser(false);
+          setLocationMessage('GPS was unavailable. Search your village or move the pin manually.');
+        });
     };
     navigator.geolocation.getCurrentPosition(
       applyPosition,
