@@ -76,6 +76,7 @@ export const FarmLocationPickerModal: React.FC<FarmLocationPickerModalProps> = (
   const [loadingMap, setLoadingMap] = useState<boolean>(true);
   const [locatingUser, setLocatingUser] = useState<boolean>(false);
   const [mapError, setMapError] = useState<string | null>(null);
+  const [locationMessage, setLocationMessage] = useState<string | null>(null);
 
   const mapInstanceRef = useRef<any>(null);
   const markerInstanceRef = useRef<any>(null);
@@ -210,29 +211,47 @@ export const FarmLocationPickerModal: React.FC<FarmLocationPickerModalProps> = (
     }
 
     setLocatingUser(true);
+    setLocationMessage('Requesting device location…');
+    const applyPosition = (position: GeolocationPosition) => {
+      const lat = position.coords.latitude;
+      const lng = position.coords.longitude;
+      setCurrentCoords({ lat, lng });
+      setFormattedAddress(`${lat.toFixed(5)}, ${lng.toFixed(5)}`);
+
+      if (mapInstanceRef.current) {
+        mapInstanceRef.current.setCenter({ lat, lng });
+        mapInstanceRef.current.setZoom(16);
+      }
+      if (markerInstanceRef.current) markerInstanceRef.current.setPosition({ lat, lng });
+
+      // Reverse geocoding is helpful but must never block GPS location selection.
+      updateLocationFromCoords(lat, lng).catch(() => undefined);
+      setLocatingUser(false);
+      setLocationMessage('Location found. Confirm this pin below.');
+    };
+    const handlePositionError = (error: GeolocationPositionError) => {
+      console.warn('Geolocation error:', error);
+      setLocatingUser(false);
+      setLocationMessage(
+        error.code === error.PERMISSION_DENIED
+          ? 'Location permission was blocked. Allow location access in the browser and try again.'
+          : 'GPS was unavailable. Search your village or move the pin manually.'
+      );
+    };
     navigator.geolocation.getCurrentPosition(
-      (position) => {
-        const lat = position.coords.latitude;
-        const lng = position.coords.longitude;
-        setCurrentCoords({ lat, lng });
-
-        if (mapInstanceRef.current) {
-          mapInstanceRef.current.setCenter({ lat, lng });
-          mapInstanceRef.current.setZoom(15);
-        }
-        if (markerInstanceRef.current) {
-          markerInstanceRef.current.setPosition({ lat, lng });
-        }
-
-        updateLocationFromCoords(lat, lng);
-        setLocatingUser(false);
-      },
+      applyPosition,
       (error) => {
-        console.warn('Geolocation error:', error);
-        setLocatingUser(false);
-        alert('Could not acquire device GPS location. Please pinpoint your farm directly on the map.');
+        // Mobile GPS can time out while high accuracy is warming up. Retry once
+        // with a network-assisted fix before reporting failure.
+        if (error.code !== error.PERMISSION_DENIED) {
+          navigator.geolocation.getCurrentPosition(applyPosition, handlePositionError, {
+            enableHighAccuracy: false,
+            timeout: 15000,
+            maximumAge: 120000,
+          });
+        } else handlePositionError(error);
       },
-      { enableHighAccuracy: true, timeout: 10000, maximumAge: 0 }
+      { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 }
     );
   };
 
@@ -338,6 +357,11 @@ export const FarmLocationPickerModal: React.FC<FarmLocationPickerModalProps> = (
             )}
             <span>Where is my location</span>
           </button>
+          {locationMessage && (
+            <span className="w-full sm:w-auto text-[11px] text-slate-600 text-center sm:text-left" role="status">
+              {locationMessage}
+            </span>
+          )}
         </div>
 
         {/* Map Container Area */}
