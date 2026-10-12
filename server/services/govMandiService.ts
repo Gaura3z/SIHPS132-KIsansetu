@@ -129,7 +129,10 @@ export async function fetchLiveGovMandiData(forceRefresh = false): Promise<Mandi
       headers: {
         Accept: 'application/json',
       },
-      signal: AbortSignal.timeout(3000),
+      // data.gov.in can take several seconds for the Maharashtra feed, especially
+      // when requesting the full record set. Keep the request below Vercel's
+      // function limit while avoiding false fallback responses from a 3s timeout.
+      signal: AbortSignal.timeout(15000),
     });
 
     if (!response.ok) {
