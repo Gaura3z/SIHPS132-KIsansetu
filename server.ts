@@ -1335,6 +1335,10 @@ export async function createApp() {
     try {
       const allDeals = await getDeals();
       const allLots = await getProduceLots();
+      // Keep the diagnostics page aligned with the same live feed used by the
+      // market page. The service cache prevents duplicate upstream calls.
+      await fetchLiveGovMandiData(false);
+      const agmarknetStatus = getGovMandiApiStatus();
 
       res.json({
         status: 'HEALTHY',
@@ -1347,9 +1351,9 @@ export async function createApp() {
             : 'ACTIVE (single-process local allocation guard)',
         },
         agmarknetSync: {
-          lastSyncTimestamp: '2026-09-19T18:30:00+05:30',
-          recordsProcessed: 1420,
-          syncStatus: 'UP_TO_DATE',
+          lastSyncTimestamp: agmarknetStatus.lastFetchedAt,
+          recordsProcessed: agmarknetStatus.totalRecords,
+          syncStatus: agmarknetStatus.isLive ? 'UP_TO_DATE' : 'FALLBACK_ACTIVE',
           dataFreshnessNote: 'Latest available government mandi observations (DMI / MSAMB)',
         },
         googleServices: {

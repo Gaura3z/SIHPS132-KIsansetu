@@ -158,7 +158,9 @@ export const MarketIntelligence: React.FC = () => {
   };
 
   useEffect(() => {
-    loadData(false);
+    // A market page visit must start with a fresh government feed, not the
+    // in-memory 10-minute cache used between related API requests.
+    loadData(true);
   }, []);
 
   // Fetch weather whenever selected district or global district changes
