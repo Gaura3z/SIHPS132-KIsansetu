@@ -6,19 +6,49 @@ KisanSetu is a Maharashtra focused agricultural market linkage prototype. It bri
 
 ## Product preview
 
-Try the [live deployment](https://sihps-132-ki-sansetu.vercel.app/). These screenshots were captured from the deployed app using its seeded demo persona and current UI. Example lots and calculated payouts are demonstration data, not verified transactions or guaranteed market quotes.
+Open the [live deployment](https://sihps-132-ki-sansetu.vercel.app/). The five wide desktop captures below show the farmer journey across the dashboard, market intelligence, selling advice, buyer offers, and deal tracking. The highlighted versions call out the key areas; each section also links to its unmarked original capture.
 
-### Farmer dashboard
+These screens use a seeded demo persona and illustrative records. Market figures are a point-in-time feed snapshot; calculated selling payouts and deal terms are examples, not verified transactions or guaranteed quotes. Check the app and its data timestamps for current information.
 
-The overview brings the journey together: market and weather context, produce lots, buyer matches, and estimated net realisation.
+### 1. Farmer dashboard
 
-![KisanSetu deployed farmer dashboard](docs/screenshots/01-deployed-farmer-dashboard.png)
+A single view of the guided workflow, farm snapshot, weather and market context, and suggested next actions.
 
-### Ranked selling options
+![Annotated desktop dashboard showing journey tracker, farm snapshot, and context](docs/screenshots/01-dashboard-desktop-annotated.png)
 
-The advisor compares sale channels after estimated freight and deductions, with payout and transit details for each option.
+[View the original desktop capture](docs/screenshots/01-dashboard-desktop.png)
 
-![KisanSetu deployed ranked selling options](docs/screenshots/02-deployed-selling-options.png)
+### 2. Market intelligence
+
+Commodity and location context with mandi price ranges, arrivals, leading markets, and trend information. This capture uses the soybean market view.
+
+![Annotated desktop market intelligence view](docs/screenshots/02-market-intelligence-desktop-annotated.png)
+
+[View the original desktop capture](docs/screenshots/02-market-intelligence-desktop.png)
+
+### 3. Ranked selling options
+
+The advisor compares sale routes for a produce lot, with estimated deductions, transport, and net payout to help explain how options are ranked.
+
+![Annotated desktop selling advisor with ranked routes](docs/screenshots/03-ranked-selling-options-desktop-annotated.png)
+
+[View the original desktop capture](docs/screenshots/03-ranked-selling-options-desktop.png)
+
+### 4. Buyer offers
+
+A seeded accepted offer illustrates the buyer, quantity, estimated value, payment, quality, and delivery terms shown to a farmer.
+
+![Annotated desktop buyer offer and terms](docs/screenshots/04-buyer-offers-desktop-annotated.png)
+
+[View the original desktop capture](docs/screenshots/04-buyer-offers-desktop.png)
+
+### 5. Deal lifecycle
+
+The deal view brings together the current state, milestone timeline, fulfilment status, and next action for the parties.
+
+![Annotated desktop deal lifecycle and status](docs/screenshots/05-deal-lifecycle-desktop-annotated.png)
+
+[View the original desktop capture](docs/screenshots/05-deal-lifecycle-desktop.png)
 
 ## Features in the implementation
 
@@ -84,4 +114,4 @@ There is no test script configured in `package.json`.
 
 ## Deployment
 
-The repository contains Vercel configuration, but this audit did not verify a live deployment. No live demo URL is currently documented.
+The deployed demo is available at [sihps-132-ki-sansetu.vercel.app](https://sihps-132-ki-sansetu.vercel.app/). Screenshots above were captured from this deployment; they document the interface and seeded demo flows, not production readiness or live transaction validity.
