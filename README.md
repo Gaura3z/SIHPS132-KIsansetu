@@ -6,9 +6,19 @@ KisanSetu is a Maharashtra focused agricultural market linkage prototype. It bri
 
 ## Product preview
 
-The screenshot below is from the locally running farmer dashboard using the repository's seeded demo data.
+Try the [live deployment](https://sihps-132-ki-sansetu.vercel.app/). These screenshots were captured from the deployed app using its seeded demo persona and current UI. Example lots and calculated payouts are demonstration data, not verified transactions or guaranteed market quotes.
 
-![KisanSetu farmer dashboard](docs/screenshots/01-farmer-dashboard.png)
+### Farmer dashboard
+
+The overview brings the journey together: market and weather context, produce lots, buyer matches, and estimated net realisation.
+
+![KisanSetu deployed farmer dashboard](docs/screenshots/01-deployed-farmer-dashboard.png)
+
+### Ranked selling options
+
+The advisor compares sale channels after estimated freight and deductions, with payout and transit details for each option.
+
+![KisanSetu deployed ranked selling options](docs/screenshots/02-deployed-selling-options.png)
 
 ## Features in the implementation
 
