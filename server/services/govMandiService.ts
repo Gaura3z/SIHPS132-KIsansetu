@@ -124,7 +124,10 @@ export async function fetchLiveGovMandiData(forceRefresh = false): Promise<Mandi
     url.searchParams.append('api-key', DATA_GOV_API_KEY);
     url.searchParams.append('format', 'json');
     url.searchParams.append('limit', '5000');
-    url.searchParams.append('sort[arrival_date]', 'desc');
+    // Agmarknet exposes arrival_date as a text field. data.gov.in rejects
+    // sorting on it (HTTP 400), which previously made every market request
+    // look like an empty feed. Keep the official API's record order and sort
+    // parsed observations locally when a latest-per-market view is needed.
     url.searchParams.append('filters[state.keyword]', 'Maharashtra');
 
     const response = await fetch(url.toString(), {

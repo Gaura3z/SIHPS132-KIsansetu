@@ -744,7 +744,10 @@ export async function createApp() {
     }
   });
 
-  app.get('/api/market/status', (req, res) => {
+  app.get('/api/market/status', async (req, res) => {
+    // Serverless instances do not share the in-memory feed cache. Ensure this
+    // request initializes its instance from Agmarknet before reporting status.
+    await fetchLiveGovMandiData(false);
     res.json(getGovMandiApiStatus());
   });
 

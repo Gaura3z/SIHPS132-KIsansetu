@@ -229,6 +229,7 @@ export const MarketIntelligence: React.FC = () => {
   const stats = useMemo(() => {
     return calculateMarketStats(filteredMandis);
   }, [filteredMandis]);
+  const hasMatchingMarketData = filteredMandis.length > 0;
 
   // Selected or first filtered mandi; MUST be null when filtered has 0 (NEVER fall back to unrelated crop)
   const activeMandi =
@@ -529,11 +530,11 @@ export const MarketIntelligence: React.FC = () => {
             <DollarSign className="w-4 h-4 text-emerald-600" />
           </div>
           <div className="text-xl font-bold font-serif text-slate-900">
-            ₹{stats.averageModalPrice}
-            <span className="text-xs font-normal text-slate-500"> /Qtl</span>
+            {hasMatchingMarketData ? `₹${stats.averageModalPrice}` : '—'}
+            {hasMatchingMarketData && <span className="text-xs font-normal text-slate-500"> /Qtl</span>}
           </div>
           <div className="text-[11px] text-slate-500 mt-1">
-            Across {stats.reportingMandisCount} reporting APMCs
+            {hasMatchingMarketData ? `Across ${stats.reportingMandisCount} reporting APMCs` : 'No matching Agmarknet report'}
           </div>
         </div>
 
@@ -543,8 +544,8 @@ export const MarketIntelligence: React.FC = () => {
             <TrendingUp className="w-4 h-4 text-emerald-600" />
           </div>
           <div className="text-xl font-bold font-serif text-emerald-700">
-            ₹{stats.highestModalMandi?.modalPrice || 0}
-            <span className="text-xs font-normal text-slate-500"> /Qtl</span>
+            {stats.highestModalMandi ? `₹${stats.highestModalMandi.modalPrice}` : '—'}
+            {stats.highestModalMandi && <span className="text-xs font-normal text-slate-500"> /Qtl</span>}
           </div>
           <div className="text-[11px] text-slate-600 truncate mt-1" title={stats.highestModalMandi?.marketName}>
             {stats.highestModalMandi?.marketName || 'N/A'}
@@ -557,8 +558,8 @@ export const MarketIntelligence: React.FC = () => {
             <TrendingDown className="w-4 h-4 text-rose-500" />
           </div>
           <div className="text-xl font-bold font-serif text-rose-700">
-            ₹{stats.lowestModalMandi?.modalPrice || 0}
-            <span className="text-xs font-normal text-slate-500"> /Qtl</span>
+            {stats.lowestModalMandi ? `₹${stats.lowestModalMandi.modalPrice}` : '—'}
+            {stats.lowestModalMandi && <span className="text-xs font-normal text-slate-500"> /Qtl</span>}
           </div>
           <div className="text-[11px] text-slate-600 truncate mt-1" title={stats.lowestModalMandi?.marketName}>
             {stats.lowestModalMandi?.marketName || 'N/A'}
@@ -571,11 +572,11 @@ export const MarketIntelligence: React.FC = () => {
             <Truck className="w-4 h-4 text-blue-600" />
           </div>
           <div className="text-xl font-bold font-serif text-slate-900">
-            {stats.totalArrivalsQuintals.toLocaleString()}
-            <span className="text-xs font-normal text-slate-500"> Qtl</span>
+            {hasMatchingMarketData ? stats.totalArrivalsQuintals.toLocaleString() : '—'}
+            {hasMatchingMarketData && <span className="text-xs font-normal text-slate-500"> Qtl</span>}
           </div>
           <div className="text-[11px] text-slate-500 mt-1">
-            Recorded daily Agmarknet arrivals
+            {hasMatchingMarketData ? 'Recorded daily Agmarknet arrivals' : 'No matching arrival report'}
           </div>
         </div>
       </div>
@@ -672,14 +673,16 @@ export const MarketIntelligence: React.FC = () => {
               <div>
                 <div className="flex items-center gap-2 flex-wrap">
                   <h3 className="font-bold text-base text-slate-900 font-serif">
-                    Zero Daily Auction Arrivals for {selectedCommodity} in {selectedDistrict} District APMC
+                    No published {selectedCommodity} price report for {selectedDistrict === 'All' ? 'Maharashtra' : selectedDistrict}
                   </h3>
                   <span className="text-xs px-2.5 py-0.5 rounded-full bg-amber-100 text-amber-900 font-semibold">
                     Market Notice
                   </span>
                 </div>
                 <p className="text-xs text-slate-600 mt-1 max-w-3xl leading-relaxed">
-                  Auction records reflect physical lot deliveries into this APMC yard this morning. When harvesting is between flushes or farmers are holding stock, zero arrivals may be recorded for today.
+                  {govApiStatus.totalRecords > 0
+                    ? `Agmarknet has ${govApiStatus.totalRecords} Maharashtra market reports in its latest bulletin${govApiStatus.lastUpdatedDateStr ? `, published ${new Date(govApiStatus.lastUpdatedDateStr).toLocaleDateString(language === 'mr' ? 'mr-IN' : 'en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}, but none match this crop and district. This is missing report data, not a zero price or confirmed zero arrivals. Choose a crop with a published report or clear the district filter.`
+                    : 'The Agmarknet feed has not returned market records yet. Refresh the rates to retry; prices are not being estimated or replaced with demo values.'}
                 </p>
               </div>
             </div>
