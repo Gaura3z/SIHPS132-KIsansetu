@@ -108,6 +108,8 @@ export const produceLots = pgTable('produce_lots', {
   farmerName: text('farmer_name').notNull(),
   farmerPhone: text('farmer_phone'),
   fpoId: text('fpo_id'),
+  fpoApprovalStatus: text('fpo_approval_status'),
+  fpoApprovalFpoId: text('fpo_approval_fpo_id'),
   crop: text('crop').notNull(),
   variety: text('variety').notNull(),
   grade: text('grade').notNull(), // 'Grade A' | 'Grade B' | 'Grade C'
@@ -333,6 +335,7 @@ export const storageRequests = pgTable('storage_requests', {
 // 14. GRIEVANCES & DISPUTES
 // ----------------------------------------------------
 export const grievances = pgTable('grievances', {
+  claimantUserId: text('claimant_user_id'),
   id: text('id').primaryKey(),
   caseNumber: text('case_number').notNull().unique(),
   dealId: text('deal_id'),
@@ -353,6 +356,17 @@ export const grievances = pgTable('grievances', {
   filedDate: text('filed_date').notNull(),
   assignedMediator: jsonb('assigned_mediator'),
   resolution: jsonb('resolution'),
+  createdAt: timestamp('created_at').defaultNow(),
+  updatedAt: timestamp('updated_at').defaultNow(),
+});
+
+export const transportBookings = pgTable('transport_bookings', {
+  id: text('id').primaryKey(),
+  farmerId: text('farmer_id').notNull(),
+  logisticsUserId: text('logistics_user_id'),
+  dealId: text('deal_id'),
+  status: text('status').notNull(),
+  bookingData: jsonb('booking_data').notNull(),
   createdAt: timestamp('created_at').defaultNow(),
   updatedAt: timestamp('updated_at').defaultNow(),
 });

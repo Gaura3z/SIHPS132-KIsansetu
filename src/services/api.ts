@@ -27,9 +27,6 @@ import { MAHARASHTRA_MANDI_DATA, MSP_REGISTRY } from '../../server/data/mandiDat
 async function apiFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   const headers = new Headers(init.headers || {});
   try {
-    const rawUser = localStorage.getItem('kisansetu_user');
-    const user = rawUser ? JSON.parse(rawUser) : null;
-    if (user?.id) headers.set('X-KisanSetu-User-Id', user.id);
     const sessionToken = localStorage.getItem('kisansetu_session_token');
     if (sessionToken) headers.set('Authorization', `Bearer ${sessionToken}`);
   } catch {
@@ -80,6 +77,14 @@ export async function createAggregationBatch(lotIds: string[]): Promise<Aggregat
     const err = await res.json().catch(() => ({}));
     throw new Error(err.error || 'Failed to create aggregation batch');
   }
+  return res.json();
+}
+
+export async function setFpoAggregationConsent(lotId: string, approved: boolean, fpoId = 'user-fpo-1'): Promise<ProduceLot> {
+  const res = await apiFetch(`/api/lots/${lotId}/fpo-approval`, {
+    method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approved, fpoId }),
+  });
+  if (!res.ok) { const error = await res.json().catch(() => ({})); throw new Error(error.error || 'Could not update FPO consent.'); }
   return res.json();
 }
 

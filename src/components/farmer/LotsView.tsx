@@ -19,7 +19,7 @@ import {
   Trash2,
   ExternalLink,
 } from 'lucide-react';
-import { fetchProduceLots, createProduceLot, deleteProduceLot } from '../../services/api.js';
+import { fetchProduceLots, createProduceLot, deleteProduceLot, setFpoAggregationConsent } from '../../services/api.js';
 import { ProduceCrop, ProduceLot, QualityGrade } from '../../types.js';
 import { Badge } from '../common/Badge.js';
 import { useAuth } from '../../context/AuthContext.js';
@@ -43,6 +43,7 @@ export const LotsView: React.FC = () => {
   const [pinnedAddress, setPinnedAddress] = useState<string | null>(null);
   const [isCustomVariety, setIsCustomVariety] = useState(false);
   const [priceMode, setPriceMode] = useState<'BENCHMARK' | 'CUSTOM' | 'FLEXIBLE'>('BENCHMARK');
+  const [consentSavingLotId, setConsentSavingLotId] = useState<string | null>(null);
 
   // New Lot Form State
   const [formData, setFormData] = useState({
@@ -293,6 +294,22 @@ export const LotsView: React.FC = () => {
             </div>
 
             <div className="mt-4 pt-3 border-t border-slate-100 flex items-center gap-2">
+              <button
+                type="button"
+                disabled={consentSavingLotId === lot.id || lot.quantityQuintals <= 0}
+                onClick={async () => {
+                  setConsentSavingLotId(lot.id);
+                  try {
+                    const updated = await setFpoAggregationConsent(lot.id, lot.fpoApprovalStatus !== 'APPROVED');
+                    setLots((current) => current.map((entry) => entry.id === lot.id ? updated : entry));
+                  } catch (error: any) { window.alert(error.message || 'Could not update FPO consent.'); }
+                  finally { setConsentSavingLotId(null); }
+                }}
+                className={`px-2 py-1.5 rounded-lg text-[11px] font-semibold border ${lot.fpoApprovalStatus === 'APPROVED' ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-amber-50 border-amber-200 text-amber-800'}`}
+                title="Give or withdraw consent for Sahyadri FPO to pool this lot"
+              >
+                {consentSavingLotId === lot.id ? 'Saving…' : lot.fpoApprovalStatus === 'APPROVED' ? 'FPO consent given' : 'Allow FPO to pool'}
+              </button>
               <button
                 onClick={() => setActiveAssayLot(lot)}
                 className="flex-1 py-1.5 px-2 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-semibold transition-colors flex items-center justify-center gap-1"

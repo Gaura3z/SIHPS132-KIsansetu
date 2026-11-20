@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   User,
   Building2,
@@ -40,7 +40,13 @@ export const AuthPage: React.FC = () => {
   // On mobile: Switches between Mobile Landing, Mobile Sign In, and Mobile Register.
   const [authMode, setAuthMode] = useState<'LOGIN' | 'REGISTER'>('LOGIN');
   const [mobileScreen, setMobileScreen] = useState<'LANDING' | 'SIGNIN' | 'REGISTER'>('LANDING');
-  const [selectedRole, setSelectedRole] = useState<UserRole>('FARMER');
+  const [selectedRole, setSelectedRole] = useState<UserRole>(() => {
+    try {
+      const requested = localStorage.getItem('kisansetu_requested_role') as UserRole | null;
+      if (requested) localStorage.removeItem('kisansetu_requested_role');
+      return requested && ['FARMER', 'FPO', 'BUYER', 'LOGISTICS', 'ADMIN'].includes(requested) ? requested : 'FARMER';
+    } catch { return 'FARMER'; }
+  });
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [showRoleSelectorModal, setShowRoleSelectorModal] = useState(false);
@@ -231,6 +237,10 @@ export const AuthPage: React.FC = () => {
 
   const currentRole = roleConfigs[selectedRole];
 
+  useEffect(() => {
+    if (authMode === 'LOGIN') setMobileOrEmail(roleConfigs[selectedRole].demoUser.phone);
+  }, [selectedRole, authMode]);
+
   // Set default demo inputs when role changes
   const handleSelectRole = (r: UserRole) => {
     setSelectedRole(r);
@@ -247,7 +257,8 @@ export const AuthPage: React.FC = () => {
 
     try {
       const demo = roleConfigs[selectedRole].demoUser;
-      loginAsUser(demo);
+      const result = await loginUserAccount(demo.phone, selectedRole, password || '1234');
+      loginAsUser(result.user);
     } catch (err: any) {
       setErrorMessage(err.message || 'Login failed. Please check credentials.');
     } finally {

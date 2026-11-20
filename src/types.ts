@@ -48,6 +48,7 @@ export interface ProduceLot {
   fpoId?: string;
   /** Explicit farmer consent is required before an FPO can pool a newly created lot. */
   fpoApprovalStatus?: 'PENDING' | 'APPROVED' | 'REJECTED';
+  fpoApprovalFpoId?: string;
   crop: ProduceCrop;
   variety: string;
   grade: QualityGrade;
@@ -343,6 +344,7 @@ export type GrievanceStatus = 'OPEN' | 'IN_CONCILIATION' | 'HEARING_SCHEDULED' |
 
 export interface GrievanceCase {
   id: string;
+  claimantUserId?: string;
   caseNumber: string;
   dealId?: string;
   dealNumber?: string;

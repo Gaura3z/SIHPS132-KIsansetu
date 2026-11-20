@@ -86,6 +86,11 @@ import {
   getTransactionRecords,
   getAggregationBatches,
   createAggregationBatch,
+  setLotFpoApproval,
+  listTransportBookings,
+  saveTransportBooking,
+  updateTransportBooking,
+  getTransportBooking,
   resetDemoData,
 } from './server/services/dbService.js';
 
@@ -146,11 +151,11 @@ export async function createApp() {
     });
   });
 
-  // Active Session User state
-  let activeUser = DEMO_USERS['farmer'];
-
-  const getRequestUser = (req: express.Request): UserProfile =>
-    (req as express.Request & { kisanUser?: UserProfile }).kisanUser || activeUser;
+  const getRequestUser = (req: express.Request): UserProfile => {
+    const user = (req as express.Request & { kisanUser?: UserProfile }).kisanUser;
+    if (!user) throw new Error('A signed-in session is required.');
+    return user;
+  };
   const hasAuthenticatedUser = (req: express.Request) => Boolean((req as express.Request & { kisanUser?: UserProfile }).kisanUser);
   const requireRoles = (req: express.Request, res: express.Response, roles: UserRole[]) => {
     const user = (req as express.Request & { kisanUser?: UserProfile }).kisanUser;
@@ -168,13 +173,13 @@ export async function createApp() {
   app.use(async (req, _res, next) => {
     const authorization = req.header('Authorization');
     const bearer = authorization?.startsWith('Bearer ') ? authorization.slice(7) : undefined;
-    const requestedUserId = verifySessionToken(bearer) || req.header('X-KisanSetu-User-Id');
+    const requestedUserId = verifySessionToken(bearer);
     if (requestedUserId) {
       try {
         const requestedUser = await getUserById(requestedUserId);
         if (requestedUser) (req as express.Request & { kisanUser?: UserProfile }).kisanUser = requestedUser;
       } catch {
-        // Keep the current session user when the local profile cannot be read.
+        // Invalid or expired identities remain unauthenticated.
       }
     }
     next();
@@ -184,6 +189,7 @@ export async function createApp() {
   // 1. AUTHENTICATION & USERS (/api/users/*)
   // ==========================================
   app.get('/api/users', async (req, res) => {
+    if (!requireRoles(req, res, ['ADMIN'])) return;
     try {
       const dbUsers = await getUsers();
       if (dbUsers.length > 0) return res.json(dbUsers);
@@ -194,20 +200,20 @@ export async function createApp() {
   });
 
   app.post(['/api/auth/switch-role', '/api/users/switch-role'], (req, res) => {
-    const { role } = req.body as { role: UserRole };
-    if (!role) return res.status(400).json({ error: 'Role is required' });
-
-    const key = role.toLowerCase();
-    const newUser = DEMO_USERS[key] || DEMO_USERS['farmer'];
-    activeUser = { ...newUser, role };
-    res.json({ success: true, user: activeUser, sessionToken: issueSessionToken(activeUser.id) });
+    if (!hasAuthenticatedUser(req)) return res.status(401).json({ error: 'Sign in to an account for the role you need.' });
+    const requestedRole = req.body?.role as UserRole;
+    if (requestedRole !== getRequestUser(req).role) {
+      return res.status(403).json({ error: 'Role changes require signing in to an account registered for that role.' });
+    }
+    res.json({ success: true, user: getRequestUser(req) });
   });
 
   app.post('/api/auth/register', async (req, res) => {
     try {
-      const profile = req.body as Partial<UserProfile>;
+      const requestedProfile = req.body as Partial<UserProfile>;
+      if (!['FARMER', 'FPO', 'BUYER', 'LOGISTICS'].includes(String(requestedProfile.role))) return res.status(400).json({ error: 'Select a supported account role.' });
+      const { id: _untrustedId, ...profile } = requestedProfile;
       const registered = await registerUser(profile);
-      activeUser = registered;
       res.status(201).json({ success: true, user: registered, sessionToken: issueSessionToken(registered.id) });
     } catch (err: any) {
       console.error('[API /api/auth/register error]', err);
@@ -219,7 +225,6 @@ export async function createApp() {
     try {
       const { phoneOrEmail, role, securityPin } = req.body;
       const loggedIn = await loginUser(phoneOrEmail, role, securityPin);
-      activeUser = loggedIn;
       res.json({ success: true, user: loggedIn, sessionToken: issueSessionToken(loggedIn.id) });
     } catch (err: any) {
       console.error('[API /api/auth/login error]', err);
@@ -228,6 +233,7 @@ export async function createApp() {
   });
 
   app.get(['/api/auth/me', '/api/users/profile'], (req, res) => {
+    if (!hasAuthenticatedUser(req)) return res.status(401).json({ error: 'A signed-in session is required.' });
     res.json({
       user: getRequestUser(req),
       roles: ['FARMER', 'FPO', 'BUYER', 'LOGISTICS', 'ADMIN'],
@@ -235,7 +241,10 @@ export async function createApp() {
   });
 
   app.patch(['/api/auth/profile', '/api/users/profile'], (req, res) => {
-    updateUserProfile(getRequestUser(req).id, req.body)
+    if (!hasAuthenticatedUser(req)) return res.status(401).json({ error: 'A signed-in session is required.' });
+    const allowedProfileFields = ['name', 'phone', 'email', 'district', 'villageOrCity', 'businessName', 'coordinates'];
+    const patch = Object.fromEntries(Object.entries(req.body || {}).filter(([key]) => allowedProfileFields.includes(key)));
+    updateUserProfile(getRequestUser(req).id, patch)
       .then((user) => res.json({ user }))
       .catch((err: any) => res.status(400).json({ error: err.message }));
   });
@@ -245,33 +254,40 @@ export async function createApp() {
   // ==========================================
   app.get('/api/lots', async (req, res) => {
     try {
+      if (!hasAuthenticatedUser(req)) return res.status(401).json({ error: 'A signed-in session is required.' });
       const actor = getRequestUser(req);
+      if (!['FARMER', 'FPO', 'BUYER', 'ADMIN'].includes(actor.role)) return res.status(403).json({ error: 'Produce listings are not available to this role.' });
       const { farmerId, crop, status } = req.query;
       // Never trust a client-supplied farmerId. A farmer can only see their own lots.
-      const effectiveFarmerId = actor.role === 'FARMER'
-        ? actor.id
-        : (farmerId ? String(farmerId) : undefined);
+      const effectiveFarmerId = actor.role === 'FARMER' ? actor.id : actor.role === 'ADMIN' ? (farmerId ? String(farmerId) : undefined) : undefined;
       const result = await getProduceLots(
         effectiveFarmerId,
         crop ? String(crop) : undefined,
         status ? String(status) : undefined
       );
-      res.json(result);
+      const visibleLots = actor.role === 'FPO'
+        ? result.filter((lot) => lot.fpoApprovalStatus === 'APPROVED' && lot.fpoApprovalFpoId === actor.id && lot.quantityQuintals > 0 && ['AVAILABLE', 'OFFER_RECEIVED'].includes(lot.status))
+        : result;
+      const marketVisibleLots = actor.role === 'BUYER' ? visibleLots.filter((lot) => lot.quantityQuintals > 0 && ['AVAILABLE', 'OFFER_RECEIVED'].includes(lot.status)) : visibleLots;
+      res.json(actor.role === 'BUYER' ? marketVisibleLots.map((lot) => ({ ...lot, farmerPhone: '' })) : marketVisibleLots);
     } catch (err: any) {
       console.error('[API /api/lots error]', err.message);
-      res.json(INITIAL_PRODUCE_LOTS);
+      res.status(500).json({ error: 'Could not load produce lots.' });
     }
   });
 
   app.get('/api/lots/:id', async (req, res) => {
     try {
+      if (!hasAuthenticatedUser(req)) return res.status(401).json({ error: 'A signed-in session is required.' });
       const lot = await getProduceLotById(req.params.id);
       if (!lot) return res.status(404).json({ error: 'Produce lot not found' });
       const actor = getRequestUser(req);
       if (actor.role === 'FARMER' && lot.farmerId !== actor.id) {
         return res.status(403).json({ error: 'You can only view your own produce lots.' });
       }
-      res.json(lot);
+      if (!['FARMER', 'BUYER', 'FPO', 'ADMIN'].includes(actor.role) || (actor.role === 'FPO' && !(lot.fpoApprovalStatus === 'APPROVED' && lot.fpoApprovalFpoId === actor.id))) return res.status(403).json({ error: 'You do not have access to this lot.' });
+      if (actor.role === 'BUYER' && (lot.quantityQuintals <= 0 || !['AVAILABLE', 'OFFER_RECEIVED'].includes(lot.status))) return res.status(404).json({ error: 'This lot is no longer available.' });
+      res.json(actor.role === 'BUYER' ? { ...lot, farmerPhone: '' } : lot);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
@@ -296,6 +312,9 @@ export async function createApp() {
   app.delete('/api/lots/:id', async (req, res) => {
     try {
       if (!requireRoles(req, res, ['FARMER', 'ADMIN'])) return;
+      const lot = await getProduceLotById(req.params.id);
+      if (!lot) return res.status(404).json({ error: 'Produce lot not found' });
+      if (getRequestUser(req).role !== 'ADMIN' && lot.farmerId !== getRequestUser(req).id) return res.status(403).json({ error: 'You can only delete your own lot.' });
       const success = await deleteProduceLot(req.params.id);
       if (!success) {
         return res.status(404).json({ error: 'Produce lot not found' });
@@ -311,12 +330,12 @@ export async function createApp() {
   // ==========================================
   app.get('/api/demands', async (req, res) => {
     try {
+      if (!hasAuthenticatedUser(req)) return res.status(401).json({ error: 'A signed-in session is required.' });
       const actor = getRequestUser(req);
+      if (!['FARMER', 'FPO', 'BUYER', 'ADMIN'].includes(actor.role)) return res.status(403).json({ error: 'Market demands are not available to this role.' });
       const { crop, buyerId } = req.query;
       // Buyers may only access their own private demand records.
-      const effectiveBuyerId = actor.role === 'BUYER'
-        ? actor.id
-        : (buyerId ? String(buyerId) : undefined);
+      const effectiveBuyerId = actor.role === 'BUYER' ? actor.id : actor.role === 'ADMIN' ? (buyerId ? String(buyerId) : undefined) : undefined;
       const result = await getBuyerDemands(
         crop ? String(crop) : undefined,
         effectiveBuyerId
@@ -324,7 +343,7 @@ export async function createApp() {
       res.json(result);
     } catch (err: any) {
       console.error('[API /api/demands error]', err.message);
-      res.json(INITIAL_BUYER_DEMANDS);
+      res.status(500).json({ error: 'Could not load buyer demands.' });
     }
   });
 
@@ -343,8 +362,13 @@ export async function createApp() {
   // ==========================================
   app.get('/api/matches/farmer/:lotId', async (req, res) => {
     try {
+      if (!hasAuthenticatedUser(req)) return res.status(401).json({ error: 'A signed-in session is required.' });
       const lot = await getProduceLotById(req.params.lotId);
       if (!lot) return res.status(404).json({ error: 'Produce lot not found' });
+      const actor = getRequestUser(req);
+      if (actor.role === 'FARMER' && lot.farmerId !== actor.id) return res.status(403).json({ error: 'You can only match your own lots.' });
+      if (!['FARMER', 'FPO', 'ADMIN'].includes(actor.role)) return res.status(403).json({ error: 'This matching view is not available to your role.' });
+      if (actor.role === 'FPO' && (lot.fpoApprovalStatus !== 'APPROVED' || lot.fpoApprovalFpoId !== actor.id)) return res.status(403).json({ error: 'Farmer consent is required before matching this lot through an FPO.' });
 
       const allDemands = await getBuyerDemands();
       const matches = findFarmerMatches(lot, allDemands);
@@ -362,15 +386,20 @@ export async function createApp() {
 
   app.get('/api/matches/buyer/:demandId', async (req, res) => {
     try {
+      if (!hasAuthenticatedUser(req)) return res.status(401).json({ error: 'A signed-in session is required.' });
       const demandsList = await getBuyerDemands();
       const demand = demandsList.find((d: any) => d.id === req.params.demandId);
       if (!demand) return res.status(404).json({ error: 'Buyer demand not found' });
+      const actor = getRequestUser(req);
+      if (actor.role === 'BUYER' && demand.buyerId !== actor.id) return res.status(403).json({ error: 'You can only inspect your own demand.' });
+      if (!['BUYER', 'FPO', 'ADMIN'].includes(actor.role)) return res.status(403).json({ error: 'This matching view is not available to your role.' });
 
-      const allLots = await getProduceLots();
+      let allLots = (await getProduceLots()).filter((lot) => lot.quantityQuintals > 0 && ['AVAILABLE', 'OFFER_RECEIVED'].includes(lot.status));
+      if (actor.role === 'FPO') allLots = allLots.filter((lot) => lot.fpoApprovalStatus === 'APPROVED' && lot.fpoApprovalFpoId === actor.id);
       const matchedLots = allLots
         .map((lot) => {
           const matches = findFarmerMatches(lot, [demand]);
-          return matches.length > 0 ? { lot, match: matches[0] } : null;
+          return matches.length > 0 ? { lot: actor.role === 'BUYER' ? { ...lot, farmerPhone: '' } : lot, match: matches[0] } : null;
         })
         .filter(Boolean);
 
@@ -390,23 +419,32 @@ export async function createApp() {
   // ==========================================
   app.get('/api/offers', async (req, res) => {
     try {
+      if (!hasAuthenticatedUser(req)) return res.status(401).json({ error: 'A signed-in session is required.' });
+      const actor = getRequestUser(req);
       const { farmerId, buyerId, lotId } = req.query;
+      if (!['FARMER', 'BUYER', 'FPO', 'ADMIN'].includes(actor.role)) return res.status(403).json({ error: 'Offers are not available to this role.' });
       const result = await getOffers(
-        farmerId ? String(farmerId) : undefined,
-        buyerId ? String(buyerId) : undefined,
+        actor.role === 'FARMER' ? actor.id : actor.role === 'ADMIN' && farmerId ? String(farmerId) : undefined,
+        ['BUYER', 'FPO'].includes(actor.role) ? actor.id : actor.role === 'ADMIN' && buyerId ? String(buyerId) : undefined,
         lotId ? String(lotId) : undefined
       );
-      res.json(result);
+      res.json(actor.role === 'ADMIN' ? result : result.filter((offer: any) => actor.role === 'FARMER' ? offer.farmerId === actor.id : offer.buyerId === actor.id));
     } catch (err: any) {
       console.error('[API /api/offers error]', err.message);
-      res.json(INITIAL_OFFERS);
+      res.status(500).json({ error: 'Could not load offers.' });
     }
   });
 
   app.post('/api/offers', async (req, res) => {
     try {
-      if (!requireRoles(req, res, ['FARMER', 'BUYER', 'FPO'])) return;
-      const newOffer = await createOffer(req.body, getRequestUser(req));
+      if (!requireRoles(req, res, ['BUYER', 'FPO'])) return;
+      const actor = getRequestUser(req);
+      if (actor.role !== 'BUYER' && actor.role !== 'FPO') return res.status(403).json({ error: 'Only a buyer or FPO can submit a procurement offer.' });
+      if (req.body?.demandId) {
+        const demand = (await getBuyerDemands()).find((item: any) => item.id === req.body.demandId);
+        if (!demand || demand.buyerId !== actor.id) return res.status(403).json({ error: 'You can only offer against your own demand.' });
+      }
+      const newOffer = await createOffer(req.body, actor);
       res.status(201).json(newOffer);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -422,8 +460,9 @@ export async function createApp() {
         return res.status(404).json({ error: 'Produce lot not found for this farmer.' });
       }
       const approved = req.body?.approved === true;
-      lot.fpoApprovalStatus = approved ? 'APPROVED' : 'REJECTED';
-      res.json(lot);
+      const fpoId = String(req.body?.fpoId || '');
+      if (!fpoId || fpoId !== 'user-fpo-1') return res.status(400).json({ error: 'Select a valid FPO before recording consent.' });
+      res.json(await setLotFpoApproval(lot.id, getRequestUser(req).id, fpoId, approved));
     } catch (err: any) {
       res.status(400).json({ error: err.message });
     }
@@ -457,6 +496,10 @@ export async function createApp() {
   app.patch('/api/offers/:id/reject', async (req, res) => {
     try {
       if (!requireRoles(req, res, ['FARMER', 'BUYER', 'FPO'])) return;
+      const actor = getRequestUser(req);
+      const matching = await getOffers(actor.role === 'FARMER' ? actor.id : undefined, actor.role === 'BUYER' ? actor.id : undefined);
+      const offer = matching.find((entry: any) => entry.id === req.params.id && (entry.farmerId === actor.id || entry.buyerId === actor.id));
+      if (!offer) return res.status(404).json({ error: 'Offer not found for this account.' });
       const rejected = await rejectOffer(req.params.id);
       res.json(rejected);
     } catch (err: any) {
@@ -472,10 +515,14 @@ export async function createApp() {
   app.patch('/api/offers/:id/accept', async (req, res) => {
     try {
       if (!requireRoles(req, res, ['FARMER', 'BUYER', 'FPO'])) return;
+      const actor = getRequestUser(req);
+      const matching = await getOffers(actor.role === 'FARMER' ? actor.id : undefined, actor.role === 'BUYER' ? actor.id : undefined);
+      const offer = matching.find((entry: any) => entry.id === req.params.id && entry.farmerId === actor.id);
+      if (!offer) return res.status(403).json({ error: 'Only the farmer who owns the offered lot can accept it.' });
       const result = await acceptOfferWithAtomicAllocation(
         req.params.id,
-        getRequestUser(req).name,
-        getRequestUser(req).role
+        actor.name,
+        actor.role
       );
       res.json(result);
     } catch (err: any) {
@@ -493,15 +540,13 @@ export async function createApp() {
   // ==========================================
   app.get('/api/deals', async (req, res) => {
     try {
+      if (!hasAuthenticatedUser(req)) return res.status(401).json({ error: 'A signed-in session is required.' });
       const actor = getRequestUser(req);
+      if (!['FARMER', 'BUYER', 'ADMIN'].includes(actor.role)) return res.status(403).json({ error: 'Deal history is not available to this role.' });
       const { farmerId, buyerId } = req.query;
       // Deal history is private to its farmer/buyer. Admins may audit all records.
-      const effectiveFarmerId = actor.role === 'FARMER'
-        ? actor.id
-        : (farmerId ? String(farmerId) : undefined);
-      const effectiveBuyerId = actor.role === 'BUYER'
-        ? actor.id
-        : (buyerId ? String(buyerId) : undefined);
+      const effectiveFarmerId = actor.role === 'FARMER' ? actor.id : actor.role === 'ADMIN' && farmerId ? String(farmerId) : undefined;
+      const effectiveBuyerId = actor.role === 'BUYER' ? actor.id : actor.role === 'ADMIN' && buyerId ? String(buyerId) : undefined;
       const result = await getDeals(
         effectiveFarmerId,
         effectiveBuyerId
@@ -509,7 +554,7 @@ export async function createApp() {
       res.json(result);
     } catch (err: any) {
       console.error('[API /api/deals error]', err.message);
-      res.json(INITIAL_DEALS);
+      res.status(500).json({ error: 'Could not load deal history.' });
     }
   });
 
@@ -552,7 +597,15 @@ export async function createApp() {
   // ==========================================
   app.get('/api/grievances', async (req, res) => {
     try {
-      const result = await getGrievances();
+      if (!hasAuthenticatedUser(req)) return res.status(401).json({ error: 'A signed-in session is required.' });
+      const actor = getRequestUser(req);
+      const all = await getGrievances();
+      const result = actor.role === 'ADMIN' ? all : await Promise.all(all.map(async (item) => {
+        if ((item as any).claimantUserId === actor.id) return item;
+        if (!item.dealId) return null;
+        const deal = await getDealById(item.dealId);
+        return deal && (deal.farmerId === actor.id || deal.buyerId === actor.id) ? item : null;
+      })).then((items) => items.filter(Boolean));
       res.json(result);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -561,9 +614,13 @@ export async function createApp() {
 
   app.get('/api/grievances/:id', async (req, res) => {
     try {
+      if (!hasAuthenticatedUser(req)) return res.status(401).json({ error: 'A signed-in session is required.' });
       const list = await getGrievances();
       const item = list.find((g) => g.id === req.params.id || g.caseNumber === req.params.id);
       if (!item) return res.status(404).json({ error: 'Grievance case not found' });
+      const actor = getRequestUser(req);
+      const deal = item.dealId ? await getDealById(item.dealId) : null;
+      if (actor.role !== 'ADMIN' && (item as any).claimantUserId !== actor.id && (!deal || (deal.farmerId !== actor.id && deal.buyerId !== actor.id))) return res.status(403).json({ error: 'You do not have access to this grievance.' });
       res.json(item);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -573,7 +630,12 @@ export async function createApp() {
   app.post('/api/grievances', async (req, res) => {
     try {
       if (!hasAuthenticatedUser(req)) return res.status(401).json({ error: 'A signed-in session is required.' });
-      const newGrievance = await createGrievance(req.body, getRequestUser(req));
+      const actor = getRequestUser(req);
+      if (req.body?.dealId) {
+        const deal = await getDealById(String(req.body.dealId));
+        if (!deal || (actor.role !== 'ADMIN' && deal.farmerId !== actor.id && deal.buyerId !== actor.id)) return res.status(403).json({ error: 'Only a transaction participant can file a grievance for this deal.' });
+      }
+      const newGrievance = await createGrievance(req.body, actor);
       res.status(201).json(newGrievance);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -664,6 +726,8 @@ export async function createApp() {
       if (!hasAuthenticatedUser(req)) return res.status(401).json({ error: 'A signed-in session is required.' });
       const deal = await getDealById(req.params.id);
       if (!deal) return res.status(404).json({ error: 'Deal not found' });
+      const actor = getRequestUser(req);
+      if (actor.role !== 'ADMIN' && deal.farmerId !== actor.id && deal.buyerId !== actor.id) return res.status(403).json({ error: 'Only a transaction participant can file a grievance for this deal.' });
 
       await createGrievance({
         dealId: deal.id,
@@ -673,13 +737,13 @@ export async function createApp() {
         commodity: deal.crop,
         quantityQuintals: deal.agreedQuantityQuintals,
         disputedAmount: deal.totalDealAmount,
-      }, getRequestUser(req));
+      }, actor);
 
       const updated = await transitionDealLifecycle(
         deal.id,
         'DISPUTED',
         { notes: `Formal grievance filed: ${req.body.reason || 'Transaction dispute'}`, cancelDeal: false },
-        getRequestUser(req)
+        actor
       );
       res.status(201).json(updated);
     } catch (err: any) {
@@ -689,6 +753,7 @@ export async function createApp() {
 
   app.patch('/api/grievances/:id/resolve', async (req, res) => {
     try {
+      if (!requireRoles(req, res, ['ADMIN'])) return;
       const resolved = await resolveGrievance(req.params.id, req.body);
       res.json(resolved);
     } catch (err: any) {
@@ -711,6 +776,7 @@ export async function createApp() {
   // ==========================================
   app.get('/api/audit/transactions', async (req, res) => {
     try {
+      if (!requireRoles(req, res, ['ADMIN'])) return;
       const { lotId, dealId } = req.query;
       const records = await getTransactionRecords(
         lotId ? String(lotId) : undefined,
@@ -842,8 +908,8 @@ export async function createApp() {
       });
 
       const farmerOrigin = {
-        lat: originLat ? parseFloat(String(originLat)) : getRequestUser(req).coordinates.lat,
-        lng: originLng ? parseFloat(String(originLng)) : getRequestUser(req).coordinates.lng,
+        lat: originLat ? parseFloat(String(originLat)) : 20.0894,
+        lng: originLng ? parseFloat(String(originLng)) : 73.8421,
       };
 
       const comparison = mandiRecords.map((mandi) => {
@@ -955,12 +1021,11 @@ export async function createApp() {
     res.json(CONFIGURED_VEHICLES);
   });
 
-  // In-memory persistent state for active transport bookings initialized from seed data
-  let activeTransportBookings: TransportBookingRequest[] = [...INITIAL_TRANSPORT_BOOKINGS];
   let activeTransportDrivers: TransportDriverOption[] = [...INITIAL_TRANSPORT_DRIVERS];
 
   // List available verified transport providers / drivers for a given pickup area
   app.get('/api/transport/drivers', (req, res) => {
+    if (!requireRoles(req, res, ['FARMER', 'LOGISTICS', 'ADMIN'])) return;
     const { vehicleType, district } = req.query;
     let drivers = [...activeTransportDrivers];
     if (vehicleType) {
@@ -974,30 +1039,29 @@ export async function createApp() {
   });
 
   // Get active transport bookings (with optional filter by farmerId or status)
-  app.get('/api/transport/bookings', (req, res) => {
-    const { farmerId, status } = req.query;
-    let bookings = [...activeTransportBookings];
-    if (farmerId) {
-      bookings = bookings.filter((b) => b.farmerId === farmerId);
-    }
-    if (status) {
-      bookings = bookings.filter((b) => b.status === status);
-    }
-    res.json(bookings);
+  app.get('/api/transport/bookings', async (req, res) => {
+    if (!hasAuthenticatedUser(req)) return res.status(401).json({ error: 'A signed-in session is required.' });
+    const actor = getRequestUser(req);
+    if (!['FARMER', 'LOGISTICS', 'ADMIN'].includes(actor.role)) return res.status(403).json({ error: 'Transport bookings are not available to this role.' });
+    res.json(await listTransportBookings(actor, req.query.status ? String(req.query.status) : undefined));
   });
 
   // Get single transport booking
-  app.get('/api/transport/bookings/:id', (req, res) => {
-    const booking = activeTransportBookings.find((b) => b.id === req.params.id);
+  app.get('/api/transport/bookings/:id', async (req, res) => {
+    if (!hasAuthenticatedUser(req)) return res.status(401).json({ error: 'A signed-in session is required.' });
+    const booking = await getTransportBooking(req.params.id);
     if (!booking) {
       return res.status(404).json({ error: 'Transport booking request not found' });
     }
-    res.json(booking);
+    const actor = getRequestUser(req);
+    if (actor.role !== 'ADMIN' && !(actor.role === 'FARMER' && booking.farmerId === actor.id) && !(actor.role === 'LOGISTICS' && (!booking.logisticsUserId || booking.logisticsUserId === actor.id))) return res.status(403).json({ error: 'You do not have access to this transport booking.' });
+    res.json(actor.role === 'LOGISTICS' ? (({ otpStart: _otp, ...safeBooking }) => safeBooking)(booking) : booking);
   });
 
   // Create new Transport Booking Request (Farmer Workflow)
-  app.post('/api/transport/bookings', (req, res) => {
+  app.post('/api/transport/bookings', async (req, res) => {
     try {
+      if (!requireRoles(req, res, ['FARMER'])) return;
       const {
         pickupLocation,
         deliveryLocation,
@@ -1013,6 +1077,15 @@ export async function createApp() {
 
       if (!pickupLocation || !deliveryLocation) {
         return res.status(400).json({ error: 'Pickup and delivery locations are required' });
+      }
+      const actor = getRequestUser(req);
+      if (dealId) {
+        const deal = await getDealById(String(dealId));
+        if (!deal || deal.farmerId !== actor.id) return res.status(403).json({ error: 'Transport can only be booked for your own deal.' });
+      }
+      if (lotId) {
+        const lot = await getProduceLotById(String(lotId));
+        if (!lot || lot.farmerId !== actor.id) return res.status(403).json({ error: 'Transport can only be booked for your own lot.' });
       }
 
       const randomYear = new Date().getFullYear();
@@ -1031,9 +1104,9 @@ export async function createApp() {
         id: bookingId,
         dealId,
         lotId,
-        farmerId: getRequestUser(req).id,
-        farmerName: getRequestUser(req).name,
-        farmerPhone: getRequestUser(req).phone,
+        farmerId: actor.id,
+        farmerName: actor.name,
+        farmerPhone: actor.phone,
         pickupLocation,
         deliveryLocation,
         commodity,
@@ -1051,8 +1124,8 @@ export async function createApp() {
         updatedAt: new Date().toISOString(),
       };
 
-      activeTransportBookings.unshift(newBooking);
-      console.log(`[Transport API] Created booking ${bookingId} for farmer ${getRequestUser(req).name}`);
+      await saveTransportBooking(newBooking, actor);
+      console.log(`[Transport API] Created booking ${bookingId} for farmer ${actor.name}`);
       res.status(201).json(newBooking);
     } catch (err: any) {
       console.error('[Transport API] Booking creation error:', err);
@@ -1061,18 +1134,33 @@ export async function createApp() {
   });
 
   // Advance or update transport booking status
-  app.patch('/api/transport/bookings/:id/status', (req, res) => {
+  app.patch('/api/transport/bookings/:id/status', async (req, res) => {
     const { status, statusNotes, driverId, otp } = req.body;
-    const index = activeTransportBookings.findIndex((b) => b.id === req.params.id);
-    if (index === -1) {
-      return res.status(404).json({ error: 'Transport booking not found' });
-    }
+    if (!hasAuthenticatedUser(req)) return res.status(401).json({ error: 'A signed-in session is required.' });
+    const actor = getRequestUser(req);
+    const booking = await getTransportBooking(req.params.id);
+    if (!booking) return res.status(404).json({ error: 'Transport booking not found' });
+    if (actor.role === 'FARMER') {
+      if (booking.farmerId !== actor.id || !['CANCELLED', 'DRIVER_SELECTED'].includes(status)) return res.status(403).json({ error: 'Farmers may select a provider for or cancel their own request.' });
+      if (status === 'DRIVER_SELECTED') {
+        const selectedDriver = activeTransportDrivers.find((driver) => driver.id === driverId && driver.availabilityStatus === 'AVAILABLE');
+        if (!selectedDriver) return res.status(400).json({ error: 'Choose an available transport provider.' });
+        booking.assignedDriver = selectedDriver;
+      }
+    } else if (actor.role === 'LOGISTICS') {
+      if (booking.logisticsUserId && booking.logisticsUserId !== actor.id) return res.status(403).json({ error: 'This booking has already been claimed by another logistics account.' });
+    } else if (actor.role !== 'ADMIN') return res.status(403).json({ error: 'Only the assigned logistics provider can update transport status.' });
 
-    const booking = activeTransportBookings[index];
+    const allowedTransitions: Record<string, string[]> = {
+      MATCHING: ['DRIVER_SELECTED', 'CANCELLED'], DRIVER_SELECTED: ['DRIVER_ACCEPTED', 'CANCELLED'], DRIVER_ACCEPTED: ['DRIVER_EN_ROUTE', 'CANCELLED'],
+      DRIVER_EN_ROUTE: ['ARRIVED_AT_PICKUP'], ARRIVED_AT_PICKUP: ['PICKED_UP', 'IN_TRANSIT'], PICKED_UP: ['IN_TRANSIT'], IN_TRANSIT: ['ARRIVED_AT_DESTINATION', 'DELIVERED'],
+      ARRIVED_AT_DESTINATION: ['DELIVERED'], DELIVERED: ['COMPLETED'],
+    };
+    if (status && status !== booking.status && !allowedTransitions[booking.status]?.includes(status)) return res.status(409).json({ error: `Invalid transport transition: ${booking.status} → ${status}.` });
 
     // If verifying start OTP
-    if (status === 'IN_TRANSIT' && otp) {
-      if (otp !== booking.otpStart) {
+    if (status === 'IN_TRANSIT') {
+      if (!otp || otp !== booking.otpStart) {
         return res.status(400).json({ error: 'Invalid pickup verification OTP. Please re-enter 4-digit code.' });
       }
     }
@@ -1092,8 +1180,8 @@ export async function createApp() {
     }
     booking.updatedAt = new Date().toISOString();
 
-    activeTransportBookings[index] = booking;
-    res.json(booking);
+    try { res.json(await updateTransportBooking(booking, actor)); }
+    catch (err: any) { res.status(500).json({ error: err.message || 'Could not save transport update.' }); }
   });
 
   // ==========================================
@@ -1126,8 +1214,10 @@ export async function createApp() {
 
   app.get('/api/storage/requests', async (req, res) => {
     try {
-      const { farmerId } = req.query;
-      const result = await getStorageRequests(farmerId ? String(farmerId) : undefined);
+      if (!hasAuthenticatedUser(req)) return res.status(401).json({ error: 'A signed-in session is required.' });
+      const actor = getRequestUser(req);
+      if (!['FARMER', 'ADMIN'].includes(actor.role)) return res.status(403).json({ error: 'Storage requests are not available to this role.' });
+      const result = await getStorageRequests(actor.role === 'ADMIN' && req.query.farmerId ? String(req.query.farmerId) : actor.id);
       res.json(result);
     } catch (err: any) {
       res.status(500).json({ error: err.message });
@@ -1136,15 +1226,13 @@ export async function createApp() {
 
   app.post('/api/storage/requests', async (req, res) => {
     try {
-      if (!requireRoles(req, res, ['FARMER', 'FPO'])) return;
+      if (!requireRoles(req, res, ['FARMER'])) return;
       const {
         warehouseId,
         crop,
         quantityQuintals,
         depositDate,
         holdingDaysEstimated = 45,
-        farmerName,
-        farmerPhone,
       } = req.body;
 
       const warehouse = getMswcWarehouseById(warehouseId);
@@ -1188,8 +1276,8 @@ export async function createApp() {
         warehouseType: warehouse.type,
         district: warehouse.district,
         farmerId: getRequestUser(req).id,
-        farmerName: farmerName || getRequestUser(req).name,
-        farmerPhone: farmerPhone || getRequestUser(req).phone,
+        farmerName: getRequestUser(req).name,
+        farmerPhone: getRequestUser(req).phone,
         crop: crop || 'Onion (Red Gavran)',
         quantityQuintals: Number(quantityQuintals),
         depositDate: depositDate || new Date().toISOString().split('T')[0],
@@ -1219,8 +1307,12 @@ export async function createApp() {
   // ==========================================
   app.get('/api/recommendations/:lotId', async (req, res) => {
     try {
+      if (!hasAuthenticatedUser(req)) return res.status(401).json({ error: 'A signed-in session is required.' });
       const lot = await getProduceLotById(req.params.lotId);
       if (!lot) return res.status(404).json({ error: 'Produce lot not found' });
+      const actor = getRequestUser(req);
+      if (actor.role === 'FARMER' && lot.farmerId !== actor.id) return res.status(403).json({ error: 'You can only view recommendations for your own lot.' });
+      if (!['FARMER', 'FPO', 'ADMIN'].includes(actor.role) || (actor.role === 'FPO' && (lot.fpoApprovalStatus !== 'APPROVED' || lot.fpoApprovalFpoId !== actor.id))) return res.status(403).json({ error: 'You do not have access to this lot.' });
 
       let mandiRecords = MAHARASHTRA_MANDI_DATA;
       try {
@@ -1257,7 +1349,7 @@ export async function createApp() {
   // Contextual risk signal; never claims AI predicts spoilage
   // ==========================================
   app.get('/api/weather', async (req, res) => {
-    const district = String(req.query.district || getRequestUser(req).district || 'Nashik');
+    const district = String(req.query.district || 'Nashik');
     const weather = await getDistrictWeather(district);
     res.json(weather);
   });
@@ -1365,6 +1457,7 @@ export async function createApp() {
   // ==========================================
   app.get('/api/diagnostics', async (req, res) => {
     try {
+      if (!requireRoles(req, res, ['ADMIN'])) return;
       const allDeals = await getDeals();
       const allLots = await getProduceLots();
       // Keep the diagnostics page aligned with the same live feed used by the

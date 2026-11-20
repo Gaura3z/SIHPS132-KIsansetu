@@ -160,9 +160,14 @@ export const AuthModal: React.FC = () => {
 
   const currentRoleMeta = roleMeta[selectedRole];
 
-  const handleQuickDemoLogin = (r: UserRole) => {
+  const handleQuickDemoLogin = async (r: UserRole) => {
     const profile = roleMeta[r].demoUser;
-    loginAsUser(profile);
+    try {
+      const result = await loginUserAccount(profile.phone, r, '1234');
+      loginAsUser(result.user);
+    } catch (err: any) {
+      setErrorMessage(err?.message || 'Demo sign in failed.');
+    }
   };
 
   const handleFormSubmit = async (e: React.FormEvent) => {

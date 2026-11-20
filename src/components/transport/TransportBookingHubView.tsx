@@ -754,8 +754,8 @@ export const TransportBookingHubView: React.FC = () => {
                           if (activeTrackingBooking) {
                             await handleTransitionStatus(
                               activeTrackingBooking.id,
-                              'DRIVER_ACCEPTED',
-                              `Driver ${driver.driverName} confirmed agricultural pickup. Scheduled farmgate loading.`,
+                              role === 'LOGISTICS' ? 'DRIVER_ACCEPTED' : 'DRIVER_SELECTED',
+                              role === 'LOGISTICS' ? `Transport provider ${driver.driverName} accepted the booking.` : `Farmer selected transport provider ${driver.driverName}. Awaiting provider acceptance.`,
                               driver.id
                             );
                             setActiveTabSub('MY_BOOKINGS');
@@ -949,15 +949,15 @@ export const TransportBookingHubView: React.FC = () => {
                     <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                       <div>
                         <div className="text-2xl font-black font-mono tracking-widest text-emerald-300">
-                          {activeTrackingBooking.otpStart}
+                          {role === 'FARMER' || role === 'ADMIN' ? activeTrackingBooking.otpStart : '••••'}
                         </div>
                         <p className="text-[11px] text-slate-400 mt-0.5">
                           Share this 4-digit code with the driver ONLY after produce is loaded and weighed.
                         </p>
                       </div>
 
-                      {/* Driver Sim Input for demo */}
-                      <div className="flex items-center gap-2 shrink-0">
+                      {/* The farmer shares this one-time code after loading; the provider records it here. */}
+                      {role === 'LOGISTICS' && <div className="flex items-center gap-2 shrink-0">
                         <input
                           type="text"
                           maxLength={4}
@@ -981,18 +981,18 @@ export const TransportBookingHubView: React.FC = () => {
                         >
                           Verify & Dispatch
                         </button>
-                      </div>
+                      </div>}
                     </div>
 
                     {otpError && (
                       <span className="text-xs text-rose-400 font-bold block">
-                        ❌ Invalid OTP. Enter {activeTrackingBooking.otpStart} to simulate dispatch.
+                        ❌ Invalid pickup code. Ask the farmer to confirm the 4-digit code.
                       </span>
                     )}
                   </div>
 
                   {/* Quick Workflow Action Triggers (Simulate Complete Lifecycle) */}
-                  <div className="pt-2 border-t border-slate-100 space-y-2">
+                  {role === 'LOGISTICS' && <div className="pt-2 border-t border-slate-100 space-y-2">
                     <span className="text-xs font-bold uppercase tracking-wider text-slate-500 block">
                       Advance Transport Lifecycle State (Operational Simulation)
                     </span>
@@ -1030,20 +1030,6 @@ export const TransportBookingHubView: React.FC = () => {
                         onClick={() =>
                           handleTransitionStatus(
                             activeTrackingBooking.id,
-                            'IN_TRANSIT',
-                            'Produce loaded and transit started under Google Turn-by-Turn GPS.'
-                          )
-                        }
-                        className="px-3 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 cursor-pointer"
-                      >
-                        3. In-Transit
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          handleTransitionStatus(
-                            activeTrackingBooking.id,
                             'DELIVERED',
                             'Truck arrived at destination weighbridge. Produce unloaded.'
                           )
@@ -1067,7 +1053,7 @@ export const TransportBookingHubView: React.FC = () => {
                         5. Complete Transport
                       </button>
                     </div>
-                  </div>
+                  </div>}
                 </div>
               )}
             </div>

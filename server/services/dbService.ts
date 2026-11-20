@@ -1,4 +1,4 @@
-import { desc, eq, sql } from 'drizzle-orm';
+import { desc, eq, inArray, sql } from 'drizzle-orm';
 import { db, isDbConfigured } from '../../src/db/index.ts';
 import {
   buyerDemands,
@@ -16,6 +16,7 @@ import {
   produceLots,
   storageRequests,
   transactionRecords,
+  transportBookings,
   users,
 } from '../../src/db/schema.ts';
 import {
@@ -24,6 +25,7 @@ import {
   INITIAL_DEALS,
   INITIAL_OFFERS,
   INITIAL_PRODUCE_LOTS,
+  INITIAL_TRANSPORT_BOOKINGS,
 } from '../data/seedData.js';
 import {
   DealLifecycleState,
@@ -51,6 +53,7 @@ const inMemoryBuyerDemands: any[] = loadLocalCollection('buyerDemands', INITIAL_
 const inMemoryOffers: any[] = loadLocalCollection('offers', INITIAL_OFFERS);
 const inMemoryDeals: TransactionDeal[] = loadLocalCollection('deals', INITIAL_DEALS);
 const inMemoryAggregationBatches: AggregationBatch[] = loadLocalCollection('aggregationBatches', []);
+const inMemoryTransportBookings: any[] = loadLocalCollection('transportBookings', INITIAL_TRANSPORT_BOOKINGS);
 
 const inMemoryGrievances: GrievanceCase[] = loadLocalCollection('grievances', [
   {
@@ -188,6 +191,7 @@ function persistLocalData() {
     storageRequests: inMemoryStorageRequests,
     transactions: inMemoryTransactions,
     aggregationBatches: inMemoryAggregationBatches,
+    transportBookings: inMemoryTransportBookings,
   });
 }
 
@@ -205,11 +209,58 @@ export async function getAggregationBatches(fpoId?: string): Promise<Aggregation
   return fpoId ? inMemoryAggregationBatches.filter((batch) => batch.fpoId === fpoId) : [...inMemoryAggregationBatches];
 }
 
+export async function setLotFpoApproval(lotId: string, farmerId: string, fpoId: string, approved: boolean): Promise<ProduceLot> {
+  const lot = await getProduceLotById(lotId);
+  if (!lot || lot.farmerId !== farmerId) throw new Error('Lot not found for this farmer.');
+  if (lot.quantityQuintals <= 0 || lot.status === 'SOLD' || lot.status === 'IN_DEAL') throw new Error('This lot is no longer available for FPO consent.');
+  lot.fpoApprovalStatus = approved ? 'APPROVED' : 'REJECTED';
+  if (isDbConfigured && db) {
+    await db.update(produceLots).set({ fpoApprovalStatus: lot.fpoApprovalStatus, fpoApprovalFpoId: approved ? fpoId : null, updatedAt: new Date() }).where(eq(produceLots.id, lotId));
+  } else {
+    const memory = inMemoryProduceLots.find((entry) => entry.id === lotId);
+    if (memory) { memory.fpoApprovalStatus = lot.fpoApprovalStatus; (memory as any).fpoApprovalFpoId = approved ? fpoId : undefined; }
+    persistLocalData();
+  }
+  return lot;
+}
+
 export async function createAggregationBatch(lotIds: string[], actorUser: UserProfile): Promise<AggregationBatch> {
   if (!['FPO', 'ADMIN'].includes(actorUser.role)) throw new Error('Only an FPO can create an aggregation batch.');
+  if (!lotIds.length || new Set(lotIds).size !== lotIds.length) throw new Error('Select unique farmer lots.');
+  if (isDbConfigured && db) {
+    return db.transaction(async (tx: any) => {
+      const rows = await tx.select().from(produceLots).where(inArray(produceLots.id, lotIds)).for('update');
+      if (rows.length !== lotIds.length) throw new Error('Select valid available farmer lots.');
+      const selectedLots: ProduceLot[] = rows.map((r: any) => ({
+        id: r.id, farmerId: r.farmerId, farmerName: r.farmerName, farmerPhone: r.farmerPhone || '', fpoId: r.fpoId || undefined,
+        fpoApprovalStatus: r.fpoApprovalStatus || undefined, crop: r.crop, variety: r.variety, grade: r.grade,
+        quantityQuintals: Number(r.availableQuantityQuintals), totalQuantityQuintals: Number(r.initialQuantityQuintals),
+        allocatedQuantityQuintals: Number(r.allocatedQuantityQuintals), soldQuantityQuintals: Number(r.soldQuantityQuintals),
+        expectedPricePerQtl: Number(r.expectedPricePerQtl), harvestDate: r.harvestDate || '', moisturePercentage: Number(r.moisturePercentage) || 12,
+        packagingType: r.packagingType || 'Gunny Bags (50kg)', storageLocationType: r.storageLocationType || 'On-Farm Chawl',
+        district: r.district, taluka: r.taluka || '', village: r.village || '', coordinates: r.coordinates || { lat: 20.0894, lng: 73.8421 },
+        status: r.status, createdAt: r.createdAt?.toISOString?.() || new Date().toISOString(),
+      }));
+      if (selectedLots.some((lot, idx) => rows[idx].fpoApprovalStatus !== 'APPROVED' || rows[idx].fpoApprovalFpoId !== actorUser.id)) throw new Error('Each lot must have explicit approval from its farmer for this FPO.');
+      if (selectedLots.some((lot) => lot.quantityQuintals <= 0 || ['SOLD', 'IN_DEAL'].includes(lot.status))) throw new Error('One or more selected lots are no longer available.');
+      const crop = selectedLots[0].crop, grade = selectedLots[0].grade;
+      if (selectedLots.some((lot) => lot.crop !== crop || lot.grade !== grade)) throw new Error('Batch lots must have the same crop and grade.');
+      const batch: AggregationBatch = {
+        id: `agg-${Date.now()}`, fpoId: actorUser.id, fpoName: actorUser.businessName || actorUser.fpoName || actorUser.name,
+        crop, grade, totalQuantityQuintals: selectedLots.reduce((sum, lot) => sum + lot.quantityQuintals, 0),
+        lotIds: selectedLots.map((lot) => lot.id), memberLots: selectedLots.map((lot) => ({ lotId: lot.id, farmerId: lot.farmerId, farmerName: lot.farmerName, quantityQuintals: lot.quantityQuintals })),
+        status: 'ALLOCATED', createdAt: new Date().toISOString(),
+      };
+      await tx.insert(aggregationBatches).values({ ...batch, totalQuantityQuintals: String(batch.totalQuantityQuintals) });
+      for (const lot of selectedLots) {
+        await tx.update(produceLots).set({ availableQuantityQuintals: '0', allocatedQuantityQuintals: String((lot.allocatedQuantityQuintals || 0) + lot.quantityQuintals), status: 'MATCHED', updatedAt: new Date() }).where(eq(produceLots.id, lot.id));
+      }
+      return batch;
+    });
+  }
   const selectedLots = lotIds.map((id) => inMemoryProduceLots.find((lot) => lot.id === id)).filter(Boolean) as ProduceLot[];
   if (selectedLots.length !== lotIds.length || selectedLots.length === 0) throw new Error('Select valid available farmer lots.');
-  if (selectedLots.some((lot) => lot.fpoApprovalStatus === 'PENDING' || lot.fpoApprovalStatus === 'REJECTED')) {
+  if (selectedLots.some((lot) => lot.fpoApprovalStatus !== 'APPROVED' || (lot as any).fpoApprovalFpoId !== actorUser.id)) {
     throw new Error('Farmer approval is required before this lot can be added to an FPO batch.');
   }
   if (selectedLots.some((lot) => lot.quantityQuintals <= 0 || lot.status === 'SOLD' || lot.status === 'IN_DEAL')) {
@@ -266,6 +317,52 @@ export async function createAggregationBatch(lotIds: string[], actorUser: UserPr
   return batch;
 }
 
+export async function listTransportBookings(actor: UserProfile, status?: string): Promise<any[]> {
+  let rows: any[];
+  if (isDbConfigured && db) {
+    const found = await db.select().from(transportBookings).orderBy(desc(transportBookings.createdAt));
+    rows = found.map((row: any) => row.bookingData);
+  } else rows = [...inMemoryTransportBookings];
+  if (actor.role === 'ADMIN') return rows.filter((booking) => !status || booking.status === status);
+  if (actor.role === 'FARMER') return rows.filter((booking) => booking.farmerId === actor.id && (!status || booking.status === status));
+  if (actor.role === 'LOGISTICS') return rows
+    .filter((booking) => (!booking.logisticsUserId || booking.logisticsUserId === actor.id) && (!status || booking.status === status))
+    .map(({ otpStart: _otp, ...booking }) => booking);
+  return [];
+}
+
+export async function saveTransportBooking(booking: any, farmer: UserProfile): Promise<void> {
+  const owned = { ...booking, farmerId: farmer.id, farmerName: farmer.name, farmerPhone: farmer.phone };
+  if (isDbConfigured && db) {
+    await db.insert(transportBookings).values({ id: owned.id, farmerId: farmer.id, logisticsUserId: null, dealId: owned.dealId || null, status: owned.status, bookingData: owned }).onConflictDoNothing();
+  } else {
+    inMemoryTransportBookings.unshift(owned);
+    persistLocalData();
+  }
+}
+
+export async function updateTransportBooking(booking: any, actor: UserProfile): Promise<any> {
+  const updated = { ...booking, updatedAt: new Date().toISOString() };
+  if (actor.role === 'LOGISTICS') updated.logisticsUserId = actor.id;
+  if (isDbConfigured && db) {
+    await db.update(transportBookings).set({ logisticsUserId: updated.logisticsUserId || null, status: updated.status, bookingData: updated, updatedAt: new Date() }).where(eq(transportBookings.id, updated.id));
+  } else {
+    const idx = inMemoryTransportBookings.findIndex((item) => item.id === updated.id);
+    if (idx < 0) throw new Error('Transport booking not found.');
+    inMemoryTransportBookings[idx] = updated;
+    persistLocalData();
+  }
+  return updated;
+}
+
+export async function getTransportBooking(id: string): Promise<any | null> {
+  if (isDbConfigured && db) {
+    const rows = await db.select().from(transportBookings).where(eq(transportBookings.id, id)).limit(1);
+    return rows[0]?.bookingData || null;
+  }
+  return inMemoryTransportBookings.find((booking) => booking.id === id) || null;
+}
+
 export function resetDemoData(): Record<string, number> {
   inMemoryUsers.splice(0, inMemoryUsers.length, ...Object.values(DEMO_USERS));
   inMemoryProduceLots.splice(0, inMemoryProduceLots.length, ...JSON.parse(JSON.stringify(INITIAL_PRODUCE_LOTS)));
@@ -298,6 +395,13 @@ export async function seedInitialDataIfEmpty() {
   }
 
   try {
+    await db.execute(sql`ALTER TABLE produce_lots ADD COLUMN IF NOT EXISTS fpo_approval_status TEXT`);
+    await db.execute(sql`ALTER TABLE produce_lots ADD COLUMN IF NOT EXISTS fpo_approval_fpo_id TEXT`);
+    await db.execute(sql`ALTER TABLE grievances ADD COLUMN IF NOT EXISTS claimant_user_id TEXT`);
+    await db.execute(sql`CREATE TABLE IF NOT EXISTS transport_bookings (id TEXT PRIMARY KEY, farmer_id TEXT NOT NULL, logistics_user_id TEXT, deal_id TEXT, status TEXT NOT NULL, booking_data JSONB NOT NULL, created_at TIMESTAMPTZ DEFAULT NOW(), updated_at TIMESTAMPTZ DEFAULT NOW())`);
+    for (const booking of INITIAL_TRANSPORT_BOOKINGS) {
+      await db.insert(transportBookings).values({ id: booking.id, farmerId: booking.farmerId, logisticsUserId: null, dealId: booking.dealId || null, status: booking.status, bookingData: booking as any }).onConflictDoNothing();
+    }
     const existingUsers = await db.select({ id: users.id }).from(users).limit(1);
     if (existingUsers.length > 0) {
       return; // Already seeded
@@ -647,7 +751,21 @@ export async function registerUser(profile: Partial<UserProfile>): Promise<UserP
     throw new Error('Administrator accounts cannot be self-registered. Use an approved government onboarding process.');
   }
   validatePin(profile.securityPin);
-  const uniqueId = profile.id || `user-${(profile.role || 'farmer').toLowerCase()}-${Date.now().toString().slice(-6)}`;
+  const normalizedPhone = (profile.phone || '').replace(/\D/g, '');
+  const normalizedEmail = (profile.email || '').trim().toLowerCase();
+  const memoryDuplicate = inMemoryUsers.some((user) =>
+    (normalizedPhone && user.phone?.replace(/\D/g, '') === normalizedPhone) ||
+    (normalizedEmail && user.email?.trim().toLowerCase() === normalizedEmail)
+  );
+  if (memoryDuplicate) throw new Error('An account already exists for this phone number or email. Sign in instead.');
+  if (isDbConfigured && db) {
+    const rows = await db.select({ phone: users.phone, email: users.email }).from(users);
+    if (rows.some((user: any) =>
+      (normalizedPhone && user.phone?.replace(/\D/g, '') === normalizedPhone) ||
+      (normalizedEmail && user.email?.trim().toLowerCase() === normalizedEmail)
+    )) throw new Error('An account already exists for this phone number or email. Sign in instead.');
+  }
+  const uniqueId = `user-${(profile.role || 'farmer').toLowerCase()}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
   const newUser: UserProfile = {
     id: uniqueId,
     name: profile.name || 'शेतकरी उत्पादक',
@@ -665,15 +783,10 @@ export async function registerUser(profile: Partial<UserProfile>): Promise<UserP
     verified: true,
     rating: 5.0,
   };
-  setUserPin(uniqueId, profile.securityPin!);
+  await setUserPin(uniqueId, profile.securityPin!);
 
   // Upsert in memory
-  const existingIdx = inMemoryUsers.findIndex((u) => u.id === newUser.id || (u.phone && u.phone === newUser.phone));
-  if (existingIdx >= 0) {
-    inMemoryUsers[existingIdx] = { ...inMemoryUsers[existingIdx], ...newUser };
-  } else {
-    inMemoryUsers.unshift(newUser);
-  }
+  inMemoryUsers.unshift(newUser);
   persistLocalData();
 
   // Persist in Cloud SQL PostgreSQL if active
@@ -765,16 +878,18 @@ export async function loginUser(phoneOrEmail: string, preferredRole?: UserRole, 
     throw new Error('No registered account found for those credentials and selected role.');
   }
 
-  if (!verifyUserPin(match.id, securityPin || '')) throw new Error('Invalid security PIN.');
+  if (!await verifyUserPin(match.id, securityPin || '')) throw new Error('Invalid security PIN.');
 
   return match;
 }
 
 export async function updateUserProfile(userId: string, patch: Partial<UserProfile>): Promise<UserProfile> {
   const index = inMemoryUsers.findIndex((user) => user.id === userId);
-  if (index < 0) throw new Error('User profile not found.');
-  const nextUser = { ...inMemoryUsers[index], ...patch, id: userId, securityPin: undefined };
-  inMemoryUsers[index] = nextUser;
+  const existingUser = index >= 0 ? inMemoryUsers[index] : await getUserById(userId);
+  if (!existingUser) throw new Error('User profile not found.');
+  const nextUser = { ...existingUser, ...patch, id: userId, securityPin: undefined };
+  if (index >= 0) inMemoryUsers[index] = nextUser;
+  else inMemoryUsers.unshift(nextUser);
   persistLocalData();
   if (isDbConfigured && db) {
     await db.update(users).set({
@@ -819,6 +934,8 @@ export async function getProduceLots(farmerId?: string, crop?: string, status?: 
       farmerName: r.farmerName,
       farmerPhone: r.farmerPhone || '',
       fpoId: r.fpoId || undefined,
+      fpoApprovalStatus: r.fpoApprovalStatus || undefined,
+      fpoApprovalFpoId: r.fpoApprovalFpoId || undefined,
       crop: r.crop as any,
       variety: r.variety,
       grade: r.grade as any,
@@ -863,6 +980,8 @@ export async function getProduceLotById(id: string): Promise<ProduceLot | null> 
       farmerName: r.farmerName,
       farmerPhone: r.farmerPhone || '',
       fpoId: r.fpoId || undefined,
+      fpoApprovalStatus: r.fpoApprovalStatus || undefined,
+      fpoApprovalFpoId: r.fpoApprovalFpoId || undefined,
       crop: r.crop as any,
       variety: r.variety,
       grade: r.grade as any,
@@ -899,8 +1018,8 @@ export async function createProduceLot(data: Partial<ProduceLot>, actorUser: Use
     farmerId: actorUser.id,
     farmerName: actorUser.name,
     farmerPhone: actorUser.phone,
-    fpoId: actorUser.fpoName ? 'fpo-sahyadri' : undefined,
-    fpoApprovalStatus: actorUser.fpoName ? 'PENDING' : undefined,
+    fpoId: actorUser.fpoName ? 'user-fpo-1' : undefined,
+    fpoApprovalStatus: undefined,
     crop: data.crop || 'Onion',
     variety: data.variety || 'Standard FAQ Local',
     grade: data.grade || 'Grade A',
@@ -941,7 +1060,9 @@ export async function createProduceLot(data: Partial<ProduceLot>, actorUser: Use
         farmerId: actorUser.id,
         farmerName: actorUser.name,
         farmerPhone: actorUser.phone,
-        fpoId: actorUser.fpoName ? 'fpo-sahyadri' : undefined,
+        fpoId: actorUser.fpoName ? 'user-fpo-1' : undefined,
+        fpoApprovalStatus: null,
+        fpoApprovalFpoId: null,
         crop: newLot.crop,
         variety: newLot.variety,
         grade: newLot.grade,
@@ -1157,6 +1278,8 @@ export async function createOffer(body: any, actorUser: UserProfile) {
   const { lotId, demandId, offeredPricePerQtl, transportPaidBy, notes } = body;
   const lot = await getProduceLotById(lotId);
   if (!lot) throw new Error('Target produce lot not found');
+  if (actorUser.role === 'FPO' && (lot.fpoApprovalStatus !== 'APPROVED' || lot.fpoApprovalFpoId !== actorUser.id)) throw new Error('Farmer consent for this FPO is required before making an offer on the lot.');
+  if (actorUser.role === 'FARMER') throw new Error('Farmers respond to buyer offers; they cannot create a buyer offer.');
 
   const price = Number(offeredPricePerQtl);
   const qty = lot.quantityQuintals;
@@ -1783,6 +1906,7 @@ export async function getGrievances(): Promise<GrievanceCase[]> {
     const rows = await db.select().from(grievances).orderBy(desc(grievances.createdAt));
     return rows.map((r: any) => ({
       id: r.id,
+      claimantUserId: r.claimantUserId || undefined,
       caseNumber: r.caseNumber,
       dealId: r.dealId || undefined,
       dealNumber: r.dealNumber || undefined,
@@ -1814,6 +1938,7 @@ export async function createGrievance(data: any, actorUser: UserProfile): Promis
 
   const newRecord: GrievanceCase = {
     id: grievId,
+    claimantUserId: actorUser.id,
     caseNumber: caseNum,
     dealId: data.dealId || undefined,
     dealNumber: data.dealNumber || undefined,
@@ -1892,7 +2017,8 @@ export async function resolveGrievance(id: string, body: any): Promise<Grievance
     arbitratorSignature: 'MSAMB Conciliation Directorate',
   };
 
-  const item = inMemoryGrievances.find((g) => g.id === id);
+  const item = (await getGrievances()).find((g) => g.id === id || g.caseNumber === id);
+  if (!item) throw new Error('Grievance case not found.');
   if (item) {
     item.status = 'RESOLVED';
     item.resolution = resolution;
@@ -1905,7 +2031,7 @@ export async function resolveGrievance(id: string, body: any): Promise<Grievance
         status: 'RESOLVED',
         resolution,
         updatedAt: new Date(),
-      }).where(eq(grievances.id, id));
+      }).where(eq(grievances.id, item.id));
 
       if (item?.dealId) {
         await db.update(deals).set({
@@ -1919,7 +2045,7 @@ export async function resolveGrievance(id: string, body: any): Promise<Grievance
     }
   }
 
-  return item!;
+  return item;
 }
 
 // ----------------------------------------------------

@@ -1,5 +1,5 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
-import { fetchCurrentUser, switchUserRole, fetchWeather } from '../services/api.js';
+import { fetchCurrentUser, fetchWeather } from '../services/api.js';
 import { UserProfile, UserRole, WeatherCondition } from '../types.js';
 
 interface AuthContextType {
@@ -123,36 +123,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const refreshUser = async () => {
     try {
-      // First check local storage for registered user profile
-      let savedUser: UserProfile | null = null;
+      const data = await fetchCurrentUser();
+      setUser(data.user);
+      setRole(data.user.role);
+      setIsAuthenticated(true);
       try {
-        const raw = localStorage.getItem('kisansetu_user');
-        if (raw) savedUser = JSON.parse(raw);
+        localStorage.setItem('kisansetu_authenticated', 'true');
+        localStorage.setItem('kisansetu_user', JSON.stringify(data.user));
+        localStorage.setItem('kisansetu_user_role', data.user.role);
       } catch {}
-
-      if (savedUser) {
-        setUser(savedUser);
-        setRole(savedUser.role);
-        setIsAuthenticated(true);
-        const dist = savedUser.district || 'Nashik';
-        setCurrentDistrict(dist);
-        try {
-          const w = await fetchWeather(dist);
-          setWeather(w);
-        } catch {}
-      } else {
-        const data = await fetchCurrentUser();
-        setUser(data.user);
-        setRole(data.user.role);
-        const userDistrict = data.user.district || 'Nashik';
-        setCurrentDistrict(userDistrict);
-        try {
-          const wData = await fetchWeather(userDistrict);
-          setWeather(wData);
-        } catch {}
-      }
+      const userDistrict = data.user.district || 'Nashik';
+      setCurrentDistrict(userDistrict);
+      try { setWeather(await fetchWeather(userDistrict)); } catch {}
     } catch (err) {
-      console.error('Failed to load user:', err);
+      setUser(null);
+      setIsAuthenticated(false);
+      try {
+        localStorage.removeItem('kisansetu_authenticated');
+        localStorage.removeItem('kisansetu_user');
+        localStorage.removeItem('kisansetu_session_token');
+        localStorage.removeItem('kisansetu_user_role');
+      } catch {}
     } finally {
       setLoading(false);
     }
@@ -163,25 +154,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const handleSwitchRole = async (newRole: UserRole) => {
-    // Immediate optimistic role switch and reset to role dashboard
-    setRole(newRole);
-    setActiveTab('dashboard');
-    try {
-      const res = await switchUserRole(newRole);
-      if (res?.user) {
-        setUser(res.user);
-        const targetDist = res.user.district || currentDistrict;
-        setCurrentDistrict(targetDist);
-        try {
-          const w = await fetchWeather(targetDist);
-          setWeather(w);
-        } catch {
-          // ignore
-        }
-      }
-    } catch (err) {
-      console.warn('Backend switch-role sync notice (using local state):', err);
-    }
+    if (newRole === user?.role) return;
+    try { localStorage.setItem('kisansetu_requested_role', newRole); } catch {}
+    logout();
+    setIsAuthModalOpen(false);
   };
 
   return (

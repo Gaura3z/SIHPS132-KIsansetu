@@ -1,6 +1,7 @@
 import crypto from 'node:crypto';
 import { DEMO_USERS } from '../data/seedData.js';
 import { loadLocalCollection, updateLocalCollection } from './localStore.js';
+import { pool, isDbConfigured } from '../../src/db/index.ts';
 
 interface CredentialRecord {
   userId: string;
@@ -31,18 +32,30 @@ export function validatePin(pin?: string): void {
   }
 }
 
-export function setUserPin(userId: string, pin: string): void {
+export async function setUserPin(userId: string, pin: string): Promise<void> {
   validatePin(pin);
   const next = createCredential(userId, pin);
   const index = credentials.findIndex((record) => record.userId === userId);
   if (index >= 0) credentials[index] = next;
   else credentials.push(next);
   updateLocalCollection('authCredentials', credentials);
+  if (isDbConfigured && pool) {
+    await pool.query('CREATE TABLE IF NOT EXISTS auth_credentials (user_id TEXT PRIMARY KEY, salt TEXT NOT NULL, password_hash TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())');
+    await pool.query(
+      'INSERT INTO auth_credentials (user_id, salt, password_hash) VALUES ($1, $2, $3) ON CONFLICT (user_id) DO UPDATE SET salt = EXCLUDED.salt, password_hash = EXCLUDED.password_hash, updated_at = NOW()',
+      [userId, next.salt, next.hash]
+    );
+  }
 }
 
-export function verifyUserPin(userId: string, pin: string): boolean {
+export async function verifyUserPin(userId: string, pin: string): Promise<boolean> {
   validatePin(pin);
-  const record = credentials.find((item) => item.userId === userId);
+  let record = credentials.find((item) => item.userId === userId);
+  if (isDbConfigured && pool) {
+    await pool.query('CREATE TABLE IF NOT EXISTS auth_credentials (user_id TEXT PRIMARY KEY, salt TEXT NOT NULL, password_hash TEXT NOT NULL, updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW())');
+    const result = await pool.query('SELECT user_id, salt, password_hash FROM auth_credentials WHERE user_id = $1 LIMIT 1', [userId]);
+    if (result.rows[0]) record = { userId, salt: result.rows[0].salt, hash: result.rows[0].password_hash };
+  }
   if (!record) return false;
   const supplied = crypto.scryptSync(pin, record.salt, 64);
   const expected = Buffer.from(record.hash, 'hex');
