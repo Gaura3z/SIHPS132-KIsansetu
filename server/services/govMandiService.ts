@@ -8,7 +8,10 @@ const RESOURCE_ID =
 const BASE_URL = `https://api.data.gov.in/resource/${RESOURCE_ID}`;
 
 // In-memory cache for live government data, initialized with official baseline observations
-let cachedLiveRecords: MandiObservation[] = [...MAHARASHTRA_MANDI_DATA];
+// Keep this cache strictly limited to records fetched from data.gov.in.
+// Never seed it with demo/baseline values, otherwise a failed live request
+// can look like current government prices in the UI.
+let cachedLiveRecords: MandiObservation[] = [];
 let lastFetchedTimestamp: number = 0;
 let lastUpdatedDateStr: string = new Date().toISOString().split('T')[0];
 let fetchErrorCount: number = 0;
@@ -138,7 +141,7 @@ export async function fetchLiveGovMandiData(forceRefresh = false): Promise<Mandi
     if (!response.ok) {
       console.warn(`[GovMandiService] data.gov.in returned HTTP ${response.status}: ${response.statusText}`);
       fetchErrorCount++;
-      return cachedLiveRecords.length > 0 ? cachedLiveRecords : MAHARASHTRA_MANDI_DATA;
+      return cachedLiveRecords;
     }
 
     const data: any = await response.json();
@@ -188,17 +191,17 @@ export async function fetchLiveGovMandiData(forceRefresh = false): Promise<Mandi
       return cachedLiveRecords;
     }
 
-    console.warn('[GovMandiService] data.gov.in returned no records. Using fallback baseline.');
-    return cachedLiveRecords.length > 0 ? cachedLiveRecords : MAHARASHTRA_MANDI_DATA;
+    console.warn('[GovMandiService] data.gov.in returned no records. No live records available.');
+    return cachedLiveRecords;
   } catch (error) {
     console.error('[GovMandiService] Error connecting to data.gov.in:', error);
     fetchErrorCount++;
-    return cachedLiveRecords.length > 0 ? cachedLiveRecords : MAHARASHTRA_MANDI_DATA;
+    return cachedLiveRecords;
   }
 }
 
 /**
- * Returns filtered Mandi observations with fallback support
+ * Returns only filtered observations fetched from data.gov.in.
  */
 export async function getLiveMaharashtraMandiData(filters?: {
   commodity?: string;
@@ -216,33 +219,12 @@ export async function getLiveMaharashtraMandiData(filters?: {
       return c === query || c.includes(query) || query.includes(c);
     });
 
-    // If live API had no records for this commodity, enrich with baseline data
-    if (filtered.length === 0) {
-      const fallbackMatches = MAHARASHTRA_MANDI_DATA.filter((m) =>
-        m.commodity.toLowerCase().includes(query)
-      );
-      if (fallbackMatches.length > 0) {
-        filtered = fallbackMatches;
-      }
-    }
   }
 
   if (filters?.district && filters.district !== 'All') {
     const dist = normalizeDistrict(filters.district).toLowerCase();
     filtered = filtered.filter((m) => normalizeDistrict(m.district).toLowerCase() === dist);
 
-    // If live feed has 0 arrivals for this commodity in this district, fall back to official baseline records
-    if (filtered.length === 0 && filters?.commodity && filters.commodity !== 'All') {
-      const query = filters.commodity.toLowerCase();
-      const fallbackMatches = MAHARASHTRA_MANDI_DATA.filter(
-        (m) =>
-          m.commodity.toLowerCase().includes(query) &&
-          normalizeDistrict(m.district).toLowerCase() === dist
-      );
-      if (fallbackMatches.length > 0) {
-        filtered = fallbackMatches;
-      }
-    }
   }
 
   if (filters?.market && filters.market !== 'All') {
@@ -278,10 +260,6 @@ export async function getLiveCommoditiesList(): Promise<string[]> {
   const records = await fetchLiveGovMandiData();
   const set = new Set<string>();
 
-  // Always include key baseline crops first
-  const baseOrder = ['Onion', 'Tomato', 'Soybean', 'Cotton', 'Pomegranate', 'Wheat', 'Gram/Chana', 'Tur/Arhar'];
-  baseOrder.forEach((c) => set.add(c));
-
   records.forEach((r) => set.add(r.commodity));
   return Array.from(set);
 }
@@ -292,9 +270,6 @@ export async function getLiveCommoditiesList(): Promise<string[]> {
 export async function getLiveDistrictsList(): Promise<string[]> {
   const records = await fetchLiveGovMandiData();
   const set = new Set<string>();
-
-  const baseDistricts = ['Nashik', 'Pune', 'Ahilyanagar', 'Jalgaon', 'Solapur', 'Latur', 'Amravati', 'Nagpur', 'Kolhapur', 'Satara', 'Chattrapati Sambhajinagar'];
-  baseDistricts.forEach((d) => set.add(d));
 
   records.forEach((r) => set.add(r.district));
   return Array.from(set).sort();
