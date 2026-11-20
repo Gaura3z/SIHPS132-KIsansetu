@@ -106,8 +106,9 @@ export async function getLiveMaharashtraMandiPrices(
     console.warn('Network notice: falling back to verified Maharashtra mandi baseline data');
   }
 
-  // Resilient fallback filter
-  let result = [...MAHARASHTRA_MANDI_DATA];
+  // Do not substitute demo/baseline records for live market data.
+  // An empty result means the official feed has no matching report today.
+  let result: MandiObservation[] = [];
   if (filters?.commodity && filters.commodity !== 'All') {
     const q = filters.commodity.toLowerCase();
     result = result.filter(
@@ -157,7 +158,7 @@ export async function refreshGovMandiData(): Promise<{ success: boolean; totalRe
   } catch (err) {
     console.warn('Refresh notice: continuing with current cached feed');
   }
-  return { success: true, totalRecords: MAHARASHTRA_MANDI_DATA.length };
+  return { success: true, totalRecords: 0 };
 }
 
 /**

@@ -47,7 +47,7 @@ import {
   normalizeDistrict,
   DATA_GOV_CONFIG,
 } from '../../services/mandiService.js';
-import { MAHARASHTRA_MANDI_DATA, MSP_REGISTRY } from '../../../server/data/mandiData.js';
+import { MSP_REGISTRY } from '../../../server/data/mandiData.js';
 import { useAuth } from '../../context/AuthContext.js';
 import { useLanguage } from '../../context/LanguageContext.js';
 import { fetchDistrictWeather } from '../../services/weatherService.js';
@@ -62,9 +62,14 @@ export const MarketIntelligence: React.FC = () => {
   const { currentDistrict, changeDistrict, role, setActiveTab } = useAuth();
   const { language, t, formatNumber } = useLanguage();
   const [mandiList, setMandiList] = useState<MandiObservation[]>([]);
+  // Full records for the currently selected commodity. Keep this separate
+  // from the district-filtered view so the next dropdown never counts stale
+  // records from another commodity or loses the other available districts.
+  const [commodityRecords, setCommodityRecords] = useState<MandiObservation[]>([]);
   const [selectedCommodity, setSelectedCommodity] = useState<string>('Onion');
   const [selectedDistrict, setSelectedDistrict] = useState<string>('All');
   const [selectedMarket, setSelectedMarket] = useState<string>('All');
+  const [appliedFilters, setAppliedFilters] = useState({ commodity: 'Onion', district: 'All', market: 'All' });
   const [trendData, setTrendData] = useState<MarketTrendAnalysis | null>(null);
   const [mspRegistry, setMspRegistry] = useState<Record<string, MspInformation>>({});
   const [loading, setLoading] = useState<boolean>(true);
@@ -129,15 +134,16 @@ export const MarketIntelligence: React.FC = () => {
       }
 
       const [mandis, msps, status, liveComms, liveDists] = await Promise.all([
-        getLiveMaharashtraMandiPrices().catch(() => MAHARASHTRA_MANDI_DATA),
+        getLiveMaharashtraMandiPrices().catch(() => []),
         fetchMspData().catch(() => MSP_REGISTRY),
         getGovMandiApiStatus().catch(() => null),
         getLiveCommoditiesList().catch(() => []),
         getLiveDistrictsList().catch(() => []),
       ]);
 
-      const validMandis = Array.isArray(mandis) && mandis.length > 0 ? mandis : MAHARASHTRA_MANDI_DATA;
+      const validMandis = Array.isArray(mandis) ? mandis : [];
       setMandiList(validMandis);
+      setCommodityRecords(validMandis);
       setMspRegistry(msps || MSP_REGISTRY);
       if (status) setGovApiStatus(status);
       if (liveComms.length > 0) setCommoditiesList(liveComms);
@@ -149,7 +155,8 @@ export const MarketIntelligence: React.FC = () => {
       if (trend) setTrendData(trend);
     } catch (err) {
       console.warn('Notice: market intelligence running with verified observations');
-      setMandiList(MAHARASHTRA_MANDI_DATA);
+      setMandiList([]);
+      setCommodityRecords([]);
       setMspRegistry(MSP_REGISTRY);
     } finally {
       setLoading(false);
@@ -173,16 +180,25 @@ export const MarketIntelligence: React.FC = () => {
       .finally(() => setWeatherLoading(false));
   }, [selectedDistrict, currentDistrict]);
 
-  const handleDistrictChange = (dist: string) => {
-    setSelectedDistrict(dist);
+  const handleApplyFilters = async () => {
+    setLoading(true);
     setSelectedMarket('All');
-    getLiveMaharashtraMandiPrices({ commodity: selectedCommodity, district: dist })
-      .then((records) => {
-        if (records.length > 0) setMandiList(records);
-      })
-      .catch(() => {});
-    if (dist !== 'All') {
-      changeDistrict(dist);
+    try {
+      const records = await getLiveMaharashtraMandiPrices({
+        commodity: selectedCommodity,
+        district: selectedDistrict,
+      });
+      setMandiList(latestByMarket(records));
+      setCommodityRecords(latestByMarket(await getLiveMaharashtraMandiPrices({ commodity: selectedCommodity })));
+      setAppliedFilters({ commodity: selectedCommodity, district: selectedDistrict, market: 'All' });
+      if (selectedDistrict !== 'All') await changeDistrict(selectedDistrict);
+      const trendRecord = latestByMarket(records)[0];
+      if (trendRecord) {
+        const trend = await getMarketTrends(trendRecord.commodity, trendRecord.marketName).catch(() => null);
+        if (trend) setTrendData(trend);
+      }
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -190,27 +206,25 @@ export const MarketIntelligence: React.FC = () => {
   const filteredMandis = useMemo(() => {
     return mandiList.filter((m) => {
       const matchCommodity =
-        !selectedCommodity ||
-        selectedCommodity === 'All' ||
-        m.commodity.toLowerCase() === selectedCommodity.toLowerCase() ||
-        m.commodity.toLowerCase().includes(selectedCommodity.toLowerCase()) ||
-        selectedCommodity.toLowerCase().includes(m.commodity.toLowerCase());
+        !appliedFilters.commodity ||
+        appliedFilters.commodity === 'All' ||
+        m.commodity.toLowerCase() === appliedFilters.commodity.toLowerCase();
 
       const normMandiDist = normalizeDistrict(m.district).toLowerCase();
-      const normSelectedDist = normalizeDistrict(selectedDistrict).toLowerCase();
+      const normSelectedDist = normalizeDistrict(appliedFilters.district).toLowerCase();
       const matchDistrict =
-        !selectedDistrict ||
-        selectedDistrict === 'All' ||
+        !appliedFilters.district ||
+        appliedFilters.district === 'All' ||
         normMandiDist === normSelectedDist;
 
       const matchMarket =
-        !selectedMarket ||
-        selectedMarket === 'All' ||
-        m.marketName.toLowerCase() === selectedMarket.toLowerCase();
+        !appliedFilters.market ||
+        appliedFilters.market === 'All' ||
+        m.marketName.toLowerCase() === appliedFilters.market.toLowerCase();
 
       return matchCommodity && matchDistrict && matchMarket;
     });
-  }, [mandiList, selectedCommodity, selectedDistrict, selectedMarket]);
+  }, [mandiList, appliedFilters]);
 
   const stats = useMemo(() => {
     return calculateMarketStats(filteredMandis);
@@ -258,6 +272,25 @@ export const MarketIntelligence: React.FC = () => {
     return Array.from(map.values());
   }, [mandiList, selectedDistrict]);
 
+  const availableDistrictsForCommodity = useMemo(() => {
+    const available = new Set(
+      commodityRecords.map((m) => normalizeDistrict(m.district).toLowerCase())
+    );
+    return districtsList.filter((district) =>
+      available.has(normalizeDistrict(district).toLowerCase())
+    );
+  }, [commodityRecords, districtsList]);
+
+  const latestByMarket = (records: MandiObservation[]) => {
+    const latest = new Map<string, MandiObservation>();
+    records.forEach((record) => {
+      const key = `${record.commodity.toLowerCase()}|${record.district.toLowerCase()}|${record.marketName.toLowerCase()}`;
+      const previous = latest.get(key);
+      if (!previous || record.arrivalDate > previous.arrivalDate) latest.set(key, record);
+    });
+    return Array.from(latest.values());
+  };
+
   // Mandis available for Dropdown 3 (Select Specific APMC Mandi)
   const availableDropdownMarkets = useMemo(() => {
     // 1. If filteredMandis has results, use them with deduplicated market names
@@ -284,7 +317,7 @@ export const MarketIntelligence: React.FC = () => {
 
     // 3. Otherwise, statewide unique markets
     const seen = new Set<string>();
-    return mandiList.filter((m) => {
+    return latestByMarket(mandiList).filter((m) => {
       if (seen.has(m.marketName)) return false;
       seen.add(m.marketName);
       return true;
@@ -381,11 +414,18 @@ export const MarketIntelligence: React.FC = () => {
               const val = e.target.value;
               setSelectedCommodity(val);
               setSelectedMarket('All');
-              getLiveMaharashtraMandiPrices({ commodity: val, district: selectedDistrict })
+              // A commodity change starts a new cascade. Never retain the
+              // previously selected district, which may belong to another crop.
+              setSelectedDistrict('All');
+              getLiveMaharashtraMandiPrices({ commodity: val, district: 'All' })
                 .then((records) => {
-                  if (records.length > 0) setMandiList(records);
+                  setCommodityRecords(records);
+                  setMandiList(records);
                 })
-                .catch(() => {});
+                .catch(() => {
+                  setCommodityRecords([]);
+                  setMandiList([]);
+                });
               if (val !== 'All') {
                 getMarketTrends(val, selectedMarket === 'All' ? 'Lasalgaon APMC' : selectedMarket)
                   .then(setTrendData)
@@ -396,7 +436,7 @@ export const MarketIntelligence: React.FC = () => {
           >
             <option value="All">All Commodities ({commoditiesList.length} Types)</option>
             {commoditiesList.map((c) => {
-              const count = mandiList.filter(
+              const count = commodityRecords.filter(
                 (m) =>
                   m.commodity.toLowerCase() === c.toLowerCase() ||
                   m.commodity.toLowerCase().includes(c.toLowerCase()) ||
@@ -404,7 +444,7 @@ export const MarketIntelligence: React.FC = () => {
               ).length;
               return (
                 <option key={c} value={c}>
-                  {c} {count > 0 ? `(${count} Mandis Reporting)` : ''}
+                  {c} {count > 0 ? `(${count} Markets)` : ''}
                 </option>
               );
             })}
@@ -419,13 +459,16 @@ export const MarketIntelligence: React.FC = () => {
           <select
             id="mandi-district-select"
             value={selectedDistrict}
-            onChange={(e) => handleDistrictChange(e.target.value)}
+            onChange={(e) => {
+              setSelectedDistrict(e.target.value);
+              setSelectedMarket('All');
+            }}
             className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3.5 py-2.5 text-xs font-semibold text-slate-800 focus:bg-white focus:ring-2 focus:ring-emerald-600/30 transition-all cursor-pointer"
           >
             <option value="All">All Maharashtra Districts ({districtsList.length})</option>
-            {districtsList.map((d) => {
+            {availableDistrictsForCommodity.map((d) => {
               const normD = normalizeDistrict(d).toLowerCase();
-              const countForCommodity = mandiList.filter(
+              const countForCommodity = commodityRecords.filter(
                 (m) =>
                   normalizeDistrict(m.district).toLowerCase() === normD &&
                   (selectedCommodity === 'All' ||
@@ -433,21 +476,24 @@ export const MarketIntelligence: React.FC = () => {
                     m.commodity.toLowerCase().includes(selectedCommodity.toLowerCase()) ||
                     selectedCommodity.toLowerCase().includes(m.commodity.toLowerCase()))
               ).length;
-              const totalInDistrict = mandiList.filter(
-                (m) => normalizeDistrict(m.district).toLowerCase() === normD
-              ).length;
-
               return (
                 <option key={d} value={d}>
-                  {d} District {selectedCommodity !== 'All'
-                    ? countForCommodity > 0
-                      ? `(${countForCommodity} for ${selectedCommodity})`
-                      : `(${totalInDistrict} APMCs other crops)`
-                    : `(${totalInDistrict} APMCs)`}
+                  {d} District ({countForCommodity} markets)
                 </option>
               );
             })}
           </select>
+        </div>
+
+        <div className="sm:col-span-3 flex justify-end">
+          <button
+            type="button"
+            onClick={handleApplyFilters}
+            disabled={loading}
+            className="rounded-xl bg-emerald-700 px-5 py-2.5 text-sm font-bold text-white hover:bg-emerald-800 disabled:opacity-60"
+          >
+            {loading ? 'Loading prices…' : 'Show prices'}
+          </button>
         </div>
 
         {/* Market Dropdown */}
