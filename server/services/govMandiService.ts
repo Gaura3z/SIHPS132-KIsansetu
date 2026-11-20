@@ -1,4 +1,5 @@
 import { MandiObservation, ProduceCrop, QualityGrade } from '../../src/types.js';
+import { pool } from '../../src/db/index.js';
 
 const DATA_GOV_API_KEY =
   process.env.DATA_GOV_API_KEY || '';
@@ -16,6 +17,91 @@ let lastUpdatedDateStr: string = new Date().toISOString().split('T')[0];
 let fetchErrorCount: number = 0;
 let hasLiveSync = false;
 const CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes cache
+let archiveTableReady: Promise<void> | null = null;
+
+async function ensureArchiveTable(): Promise<boolean> {
+  if (!pool) return false;
+  archiveTableReady ||= pool.query(`
+    CREATE TABLE IF NOT EXISTS kisan_market_daily_snapshots (
+      report_date DATE PRIMARY KEY,
+      records JSONB NOT NULL,
+      record_count INTEGER NOT NULL,
+      source_updated_at TEXT,
+      fetched_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    )
+  `).then(() => undefined).catch((error) => {
+    archiveTableReady = null;
+    throw error;
+  });
+  await archiveTableReady;
+  return true;
+}
+
+function marketRecordKey(record: MandiObservation): string {
+  return [record.commodity, record.district, record.marketName, record.variety]
+    .map((part) => String(part || '').trim().toLowerCase())
+    .join('|');
+}
+
+function newestMarketRecords(records: MandiObservation[]): MandiObservation[] {
+  const latest = new Map<string, MandiObservation>();
+  for (const record of records) {
+    const key = marketRecordKey(record);
+    const existing = latest.get(key);
+    if (!existing || record.arrivalDate >= existing.arrivalDate) latest.set(key, record);
+  }
+  return Array.from(latest.values());
+}
+
+/** Persist daily snapshots so prior published reports survive serverless cold starts. */
+export async function archiveMandiRecords(records: MandiObservation[]): Promise<number> {
+  if (!records.length || !(await ensureArchiveTable()) || !pool) return 0;
+  const byDate = new Map<string, MandiObservation[]>();
+  for (const record of records) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(record.arrivalDate)) continue;
+    const group = byDate.get(record.arrivalDate) || [];
+    group.push(record);
+    byDate.set(record.arrivalDate, group);
+  }
+
+  for (const [reportDate, incoming] of byDate) {
+    const client = await pool.connect();
+    try {
+      await client.query('BEGIN');
+      await client.query('SELECT pg_advisory_xact_lock(hashtext($1))', [`kisan-market-${reportDate}`]);
+      const existing = await client.query<{ records: MandiObservation[] }>(
+        'SELECT records FROM kisan_market_daily_snapshots WHERE report_date = $1 FOR UPDATE',
+        [reportDate],
+      );
+      const prior = existing.rows[0]?.records || [];
+      const merged = newestMarketRecords([...prior, ...incoming]);
+      await client.query(`
+        INSERT INTO kisan_market_daily_snapshots (report_date, records, record_count, source_updated_at, fetched_at)
+        VALUES ($1, $2::jsonb, $3, $4, NOW())
+        ON CONFLICT (report_date) DO UPDATE SET
+          records = EXCLUDED.records,
+          record_count = EXCLUDED.record_count,
+          source_updated_at = EXCLUDED.source_updated_at,
+          fetched_at = NOW()
+      `, [reportDate, JSON.stringify(merged), merged.length, lastUpdatedDateStr]);
+      await client.query('COMMIT');
+    } catch (error) {
+      await client.query('ROLLBACK').catch(() => undefined);
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+  return byDate.size;
+}
+
+async function getArchivedMarketRecords(): Promise<MandiObservation[]> {
+  if (!(await ensureArchiveTable()) || !pool) return [];
+  const result = await pool.query<{ records: MandiObservation[] }>(
+    `SELECT records FROM kisan_market_daily_snapshots WHERE report_date >= CURRENT_DATE - INTERVAL '180 days' ORDER BY report_date`,
+  );
+  return newestMarketRecords(result.rows.flatMap((row) => row.records || []));
+}
 
 /**
  * Normalizes district names to standard Maharashtra district nomenclature
@@ -196,6 +282,9 @@ export async function fetchLiveGovMandiData(forceRefresh = false): Promise<Mandi
       lastFetchedTimestamp = now;
       fetchErrorCount = 0;
       hasLiveSync = true;
+      await archiveMandiRecords(recentLive).catch((error) => {
+        console.warn('[GovMandiService] Could not persist daily market snapshot:', error);
+      });
       console.log(`[GovMandiService] Successfully synced ${liveList.length} live mandi records for Maharashtra.`);
       return cachedLiveRecords;
     }
@@ -217,7 +306,12 @@ export async function getLiveMaharashtraMandiData(filters?: {
   district?: string;
   market?: string;
 }): Promise<MandiObservation[]> {
-  const allRecords = await fetchLiveGovMandiData();
+  const liveRecords = await fetchLiveGovMandiData();
+  const archivedRecords = await getArchivedMarketRecords().catch((error) => {
+    console.warn('[GovMandiService] Could not read archived market snapshots:', error);
+    return [];
+  });
+  const allRecords = newestMarketRecords([...archivedRecords, ...liveRecords]);
 
   let filtered = allRecords;
 
@@ -266,7 +360,7 @@ export function getGovMandiApiStatus() {
  * Gets unique list of commodities currently reporting in Maharashtra
  */
 export async function getLiveCommoditiesList(): Promise<string[]> {
-  const records = await fetchLiveGovMandiData();
+  const records = await getLiveMaharashtraMandiData();
   const set = new Set<string>();
 
   records.forEach((r) => set.add(r.commodity));
@@ -277,7 +371,7 @@ export async function getLiveCommoditiesList(): Promise<string[]> {
  * Gets unique list of districts currently reporting in Maharashtra
  */
 export async function getLiveDistrictsList(): Promise<string[]> {
-  const records = await fetchLiveGovMandiData();
+  const records = await getLiveMaharashtraMandiData();
   const set = new Set<string>();
 
   records.forEach((r) => set.add(r.district));

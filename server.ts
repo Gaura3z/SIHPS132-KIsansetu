@@ -13,6 +13,7 @@ import {
 } from './server/data/mandiData.js';
 import {
   fetchLiveGovMandiData,
+  archiveMandiRecords,
   getLiveMaharashtraMandiData,
   getGovMandiApiStatus,
   getLiveCommoditiesList,
@@ -135,6 +136,11 @@ export async function createApp() {
       database: databaseMode,
       localDataFile: hasPostgres ? undefined : getLocalDataFilePath(),
       firebase: 'Optional',
+      nightlyMarketSync: {
+        scheduledTime: '00:00 Asia/Kolkata',
+        archiveConfigured: hasPostgres,
+        cronSecretConfigured: Boolean(process.env.CRON_SECRET),
+      },
       agmarknetApi: getGovMandiApiStatus(),
       timestamp: new Date().toISOString(),
     });
@@ -729,6 +735,29 @@ export async function createApp() {
   // 7. MARKET INTELLIGENCE (/api/market/*)
   // Powered by Open Government Data Platform India (data.gov.in) Agmarknet Live Feed
   // ==========================================
+  app.get('/api/cron/market-sync', async (req, res) => {
+    const cronSecret = process.env.CRON_SECRET;
+    if (!cronSecret || req.get('authorization') !== `Bearer ${cronSecret}`) {
+      return res.status(401).json({ error: 'Unauthorized scheduled sync' });
+    }
+
+    try {
+      const records = await fetchLiveGovMandiData(true);
+      const snapshotsSaved = await archiveMandiRecords(records);
+      const reportDates = [...new Set(records.map((record) => record.arrivalDate))].sort();
+      res.json({
+        success: snapshotsSaved > 0,
+        recordsFetched: records.length,
+        reportDates,
+        snapshotsSaved,
+        sourceUpdatedAt: getGovMandiApiStatus().lastUpdatedDateStr,
+      });
+    } catch (err) {
+      console.error('[Market Cron] Nightly snapshot failed:', err);
+      res.status(500).json({ error: 'Could not fetch and archive the Agmarknet bulletin' });
+    }
+  });
+
   app.get('/api/market/latest', async (req, res) => {
     try {
       const { commodity, district, market } = req.query;
