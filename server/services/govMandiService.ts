@@ -1,5 +1,4 @@
 import { MandiObservation, ProduceCrop, QualityGrade } from '../../src/types.js';
-import { MAHARASHTRA_MANDI_DATA } from '../data/mandiData.js';
 
 const DATA_GOV_API_KEY =
   process.env.DATA_GOV_API_KEY || '';
@@ -124,7 +123,8 @@ export async function fetchLiveGovMandiData(forceRefresh = false): Promise<Mandi
     const url = new URL(BASE_URL);
     url.searchParams.append('api-key', DATA_GOV_API_KEY);
     url.searchParams.append('format', 'json');
-    url.searchParams.append('limit', '500');
+    url.searchParams.append('limit', '5000');
+    url.searchParams.append('sort[arrival_date]', 'desc');
     url.searchParams.append('filters[state.keyword]', 'Maharashtra');
 
     const response = await fetch(url.toString(), {
@@ -153,13 +153,11 @@ export async function fetchLiveGovMandiData(forceRefresh = false): Promise<Mandi
         const district = normalizeDistrict(rec.district || 'Maharashtra');
         const marketName = cleanMarketName(rec.market || `${district} Mandi`);
         const arrivalDate = normalizeDate(rec.arrival_date);
-        const minPrice = Number(rec.min_price) || 1000;
-        const maxPrice = Number(rec.max_price) || minPrice * 1.2;
-        const modalPrice = Number(rec.modal_price) || Math.round((minPrice + maxPrice) / 2);
+        const minPrice = Number(rec.min_price) || 0;
+        const maxPrice = Number(rec.max_price) || 0;
+        const modalPrice = Number(rec.modal_price) || 0;
 
-        // Deterministic arrival volume based on market and commodity
-        const hash = (rec.market || '').length * 37 + (rec.commodity || '').length * 19 + idx;
-        const arrivalsQuintals = 1200 + (hash % 12000);
+        const arrivalsQuintals = Number(rec.arrivals) || 0;
 
         return {
           id: `gov-${idx}-${district.toLowerCase()}-${marketName.toLowerCase().replace(/[^a-z0-9]/g, '-')}`,
@@ -183,7 +181,15 @@ export async function fetchLiveGovMandiData(forceRefresh = false): Promise<Mandi
         };
       });
 
-      cachedLiveRecords = liveList;
+      // Retain a rolling 30-day source window so crops with no report today
+      // can still show their latest actual market observation and report date.
+      const cutoff = new Date();
+      cutoff.setDate(cutoff.getDate() - 30);
+      const recentLive = liveList.filter((record) => {
+        const reportDate = new Date(`${record.arrivalDate}T00:00:00`);
+        return !Number.isNaN(reportDate.getTime()) && reportDate >= cutoff;
+      });
+      cachedLiveRecords = recentLive;
       lastFetchedTimestamp = now;
       fetchErrorCount = 0;
       hasLiveSync = true;
@@ -191,7 +197,7 @@ export async function fetchLiveGovMandiData(forceRefresh = false): Promise<Mandi
       return cachedLiveRecords;
     }
 
-    console.warn('[GovMandiService] data.gov.in returned no records. No live records available.');
+      console.warn('[GovMandiService] data.gov.in returned no records. No live records available.');
     return cachedLiveRecords;
   } catch (error) {
     console.error('[GovMandiService] Error connecting to data.gov.in:', error);
