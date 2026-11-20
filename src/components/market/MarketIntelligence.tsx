@@ -176,6 +176,11 @@ export const MarketIntelligence: React.FC = () => {
   const handleDistrictChange = (dist: string) => {
     setSelectedDistrict(dist);
     setSelectedMarket('All');
+    getLiveMaharashtraMandiPrices({ commodity: selectedCommodity, district: dist })
+      .then((records) => {
+        if (records.length > 0) setMandiList(records);
+      })
+      .catch(() => {});
     if (dist !== 'All') {
       changeDistrict(dist);
     }
@@ -376,6 +381,11 @@ export const MarketIntelligence: React.FC = () => {
               const val = e.target.value;
               setSelectedCommodity(val);
               setSelectedMarket('All');
+              getLiveMaharashtraMandiPrices({ commodity: val, district: selectedDistrict })
+                .then((records) => {
+                  if (records.length > 0) setMandiList(records);
+                })
+                .catch(() => {});
               if (val !== 'All') {
                 getMarketTrends(val, selectedMarket === 'All' ? 'Lasalgaon APMC' : selectedMarket)
                   .then(setTrendData)
