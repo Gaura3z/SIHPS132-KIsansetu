@@ -27,16 +27,13 @@ export const BuyerWeighbridgeModal: React.FC<BuyerWeighbridgeModalProps> = ({
 }) => {
   const agreedQtl = deal.agreedQuantityQuintals || 50;
   const expectedNetKg = agreedQtl * 100; // e.g. 50 Qtl = 5,000 kg
-  const estimatedTareKg = 3420; // Empty truck tare weight
-  const estimatedGrossKg = estimatedTareKg + expectedNetKg; // 8,420 kg
-
-  const [slipNumber, setSlipNumber] = useState<string>(`WB-VASHI-2026-${Math.floor(1000 + Math.random() * 9000)}`);
-  const [weighbridgeName, setWeighbridgeName] = useState<string>('APMC Vashi Electronic Dharam Kanta #04');
-  const [grossWeightKg, setGrossWeightKg] = useState<number>(estimatedGrossKg);
-  const [tareWeightKg, setTareWeightKg] = useState<number>(estimatedTareKg);
-  const [verifiedBy, setVerifiedBy] = useState<string>('Pravin Shinde (Receiving Yard Superintendent)');
+  const [slipNumber, setSlipNumber] = useState<string>('');
+  const [weighbridgeName, setWeighbridgeName] = useState<string>('');
+  const [grossWeightKg, setGrossWeightKg] = useState<number>(0);
+  const [tareWeightKg, setTareWeightKg] = useState<number>(0);
+  const [verifiedBy, setVerifiedBy] = useState<string>('');
   const [qualityGrade, setQualityGrade] = useState<string>('Grade A (Standard)');
-  const [conditionNotes, setConditionNotes] = useState<string>('All 100 gunny bags intact. Zero transit leakage. Grade A standard maintained.');
+  const [conditionNotes, setConditionNotes] = useState<string>('');
   const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   const netWeightKg = grossWeightKg - tareWeightKg;
@@ -45,6 +42,7 @@ export const BuyerWeighbridgeModal: React.FC<BuyerWeighbridgeModalProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!slipNumber.trim() || !weighbridgeName.trim() || !verifiedBy.trim() || netWeightKg <= 0) return;
     setIsSubmitting(true);
     try {
       const weighbridgeReceipt = {
@@ -87,10 +85,10 @@ export const BuyerWeighbridgeModal: React.FC<BuyerWeighbridgeModalProps> = ({
               <h3 className="text-lg font-bold font-serif text-white mt-0.5">
                 {language === 'mr'
                   ? 'धरमकाटा वजन पावती व माल स्वीकार (Weighbridge Slip)'
-                  : 'Electronic Weighbridge Verification & Lot Acceptance'}
+                : 'Record Destination Weighbridge Receipt'}
               </h3>
               <p className="text-xs text-blue-200/90">
-                Verified at: {deal.buyerOrg} (Vashi Processing Terminal)
+                {deal.buyerOrg} · manual receipt entry
               </p>
             </div>
           </div>
@@ -112,10 +110,10 @@ export const BuyerWeighbridgeModal: React.FC<BuyerWeighbridgeModalProps> = ({
               <span className="text-[10px] text-slate-400 font-bold uppercase block">Vehicle In Transit</span>
               <span className="font-bold text-slate-900 text-sm flex items-center gap-1.5">
                 <Truck className="w-4 h-4 text-emerald-600" />
-                {deal.logistics?.vehicleNumber || 'MH-15-EG-4421'}
+                {deal.logistics?.vehicleNumber || 'Vehicle not assigned'}
               </span>
               <span className="text-[11px] text-slate-500 block">
-                {deal.logistics?.transporterName || 'Kisan Express Agri Fleet'} • Driver: {deal.logistics?.driverPhone || 'Santosh (+91 94222 10982)'}
+                {deal.logistics?.transporterName || 'No transporter assigned'}{deal.logistics?.driverPhone ? ` • Driver: ${deal.logistics.driverPhone}` : ''}
               </span>
             </div>
 
@@ -128,6 +126,7 @@ export const BuyerWeighbridgeModal: React.FC<BuyerWeighbridgeModalProps> = ({
 
           {/* Weighbridge Electronic Readings */}
           <div className="p-4 rounded-2xl bg-blue-50/60 border border-blue-200/80 space-y-3">
+            <p className="rounded-lg bg-amber-50 p-2 text-xs text-amber-900">Prototype entry only. Values are entered by the buyer and are not read from or authenticated by a weighbridge device.</p>
             <span className="text-xs font-bold text-blue-950 uppercase tracking-wider block">
               Dharam Kanta Electronic Scale Measurements (काट्यावरील वजन)
             </span>
@@ -140,6 +139,8 @@ export const BuyerWeighbridgeModal: React.FC<BuyerWeighbridgeModalProps> = ({
                 <div className="flex items-center gap-1">
                   <input
                     type="number"
+                    min="1"
+                    required
                     value={grossWeightKg}
                     onChange={(e) => setGrossWeightKg(Number(e.target.value))}
                     className="w-full bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 text-sm font-bold text-slate-900"
@@ -155,6 +156,8 @@ export const BuyerWeighbridgeModal: React.FC<BuyerWeighbridgeModalProps> = ({
                 <div className="flex items-center gap-1">
                   <input
                     type="number"
+                    min="0"
+                    required
                     value={tareWeightKg}
                     onChange={(e) => setTareWeightKg(Number(e.target.value))}
                     className="w-full bg-slate-50 border border-slate-300 rounded-lg px-2 py-1 text-sm font-bold text-slate-900"
@@ -172,7 +175,7 @@ export const BuyerWeighbridgeModal: React.FC<BuyerWeighbridgeModalProps> = ({
                   <span className="text-xs font-bold text-emerald-700">kg ({netQtl} Qtl)</span>
                 </div>
                 <span className="text-[10px] text-emerald-700 font-bold mt-1 block">
-                  {discrepancyKg === 0 ? '✓ 100% Exact Match' : `${discrepancyKg > 0 ? '+' : ''}${discrepancyKg} kg variance`}
+                  {discrepancyKg === 0 ? 'Enter actual scale readings' : `${discrepancyKg > 0 ? '+' : ''}${discrepancyKg} kg vs contract estimate`}
                 </span>
               </div>
             </div>
@@ -184,6 +187,7 @@ export const BuyerWeighbridgeModal: React.FC<BuyerWeighbridgeModalProps> = ({
                 </label>
                 <input
                   type="text"
+                  required
                   value={weighbridgeName}
                   onChange={(e) => setWeighbridgeName(e.target.value)}
                   className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs text-slate-900 font-semibold"
@@ -196,6 +200,7 @@ export const BuyerWeighbridgeModal: React.FC<BuyerWeighbridgeModalProps> = ({
                 </label>
                 <input
                   type="text"
+                  required
                   value={slipNumber}
                   onChange={(e) => setSlipNumber(e.target.value)}
                   className="w-full bg-white border border-slate-300 rounded-lg px-2.5 py-1.5 text-xs font-mono font-bold text-slate-900"
@@ -223,10 +228,11 @@ export const BuyerWeighbridgeModal: React.FC<BuyerWeighbridgeModalProps> = ({
 
             <div>
               <label className="text-[10px] font-bold text-slate-500 uppercase block mb-1">
-                Authorized Receiving Superintendent
+              Receiver name
               </label>
               <input
                 type="text"
+                required
                 value={verifiedBy}
                 onChange={(e) => setVerifiedBy(e.target.value)}
                 className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs font-semibold text-slate-900"
@@ -249,7 +255,7 @@ export const BuyerWeighbridgeModal: React.FC<BuyerWeighbridgeModalProps> = ({
           {/* Action Buttons */}
           <div className="pt-2 border-t border-slate-200 flex flex-col sm:flex-row items-center justify-between gap-3">
             <div className="text-[11px] text-slate-500">
-              Escrow Value to Release: <span className="font-bold text-emerald-700">₹{deal.totalDealAmount.toLocaleString()}</span>
+              Prototype receipt record · no bank funds are held here
             </div>
 
             <div className="flex items-center gap-2 w-full sm:w-auto">
@@ -270,7 +276,7 @@ export const BuyerWeighbridgeModal: React.FC<BuyerWeighbridgeModalProps> = ({
                 <span>
                   {isSubmitting
                     ? 'Confirming Delivery...'
-                    : 'Verify Weighbridge & Accept Delivery (माल स्वीकार करा) →'}
+                    : 'Record receipt & accept delivery →'}
                 </span>
               </button>
             </div>
