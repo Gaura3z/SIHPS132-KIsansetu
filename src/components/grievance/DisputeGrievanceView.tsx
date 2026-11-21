@@ -46,9 +46,9 @@ export const DisputeGrievanceView: React.FC = () => {
     title: '',
     commodity: 'Onion',
     quantityQuintals: '50',
-    disputedAmount: '8000',
-    respondentName: 'Metro Agri Wholesale Ltd',
-    respondentOrg: 'Metro Wholesale APMC Yard #12',
+    disputedAmount: '',
+    respondentName: '',
+    respondentOrg: '',
     description: '',
     weighbridgeSlipNo: '',
     assayLabReportNo: '',
@@ -93,18 +93,18 @@ export const DisputeGrievanceView: React.FC = () => {
         title: formData.title || `${formData.category.replace(/_/g, ' ')} dispute`,
         commodity: formData.commodity,
         quantityQuintals: Number(formData.quantityQuintals) || undefined,
-        disputedAmount: Number(formData.disputedAmount) || 5000,
+        disputedAmount: Number(formData.disputedAmount) || 0,
         respondentName: formData.respondentName,
         respondentOrg: formData.respondentOrg,
         description: formData.description,
         evidence: {
           weighbridgeSlipNo: formData.weighbridgeSlipNo,
           assayLabReportNo: formData.assayLabReportNo,
-          supportingDocName: formData.supportingDocName || 'Uploaded Digital Evidence Slip',
+          supportingDocName: formData.supportingDocName || '',
         },
       });
 
-      setActionSuccess(`Case #${created.caseNumber} officially registered with APMC Conciliation Desk.`);
+      setActionSuccess(`In-app case #${created.caseNumber} was saved. It has not been filed with an APMC or other authority.`);
       setShowFileModal(false);
       await loadData();
       setSelectedCase(created);
@@ -125,7 +125,7 @@ export const DisputeGrievanceView: React.FC = () => {
         penaltiesImposed: rulingData.penaltiesImposed || undefined,
       });
 
-      setActionSuccess(`Arbitration order issued for Case #${updated.caseNumber}. Escrow disbursed.`);
+      setActionSuccess(`In-app case #${updated.caseNumber} was marked resolved. No arbitration order or payment was issued.`);
       setShowResolveModal(false);
       await loadData();
       setSelectedCase(updated);
@@ -188,7 +188,7 @@ export const DisputeGrievanceView: React.FC = () => {
             <p className="text-xs sm:text-sm text-slate-300 max-w-3xl leading-relaxed">
               {language === 'mr'
                 ? 'वजनकाट्यावरील तफावत, ओलावा कपात, वाहतूक नुकसान आणि पेमेंट विलंबावर तात्काळ अधिकृत मध्यस्थी. वाद काळात एस्क्रो रक्कम सुरक्षित ठेवली जाते.'
-                : 'Expedited statutory conciliation for weighbridge discrepancies, moisture assay penalties, logistics damage, and escrow disbursement delays with legally binding APMC arbitration.'}
+                : 'Record a transaction issue for review within KisanSetu. This in-app record is not an official APMC filing, legal arbitration, or escrow service.'}
             </p>
           </div>
 

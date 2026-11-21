@@ -214,7 +214,7 @@ export const Sidebar: React.FC = () => {
               className="mt-3 w-full py-2 px-3 bg-white hover:bg-slate-50 text-slate-900 font-bold rounded-xl text-[11px] border border-slate-200 shadow-2xs flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
             >
               <Play className="w-3 h-3 fill-slate-900 text-slate-900" />
-              <span>Watch How It Works</span>
+              <span>How KisanSetu Works</span>
             </button>
           </div>
         </div>
@@ -233,11 +233,11 @@ export const Sidebar: React.FC = () => {
                 </button>
               </div>
               <p className="text-xs text-slate-600 mb-4 leading-relaxed">
-                KisanSetu links your farmgate directly to verified buyers, computes real net realization deducting APMC fees and transport, and safeguards payment via APMC rules.
+                KisanSetu helps farmers review market information, list produce, receive buyer offers, and track deal and transport updates. Payments and external verification are recorded only when the participants confirm them.
               </p>
               <div className="bg-slate-100 rounded-xl aspect-16/9 flex flex-col items-center justify-center text-slate-500">
                 <Play className="w-10 h-10 text-emerald-600 mb-2" />
-                <span className="text-xs font-semibold">1-Minute Video Guide Available</span>
+                <span className="text-xs font-semibold">KisanSetu workflow overview</span>
               </div>
               <button
                 onClick={() => setShowVideoModal(false)}

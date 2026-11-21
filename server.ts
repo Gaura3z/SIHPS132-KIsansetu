@@ -1155,6 +1155,7 @@ export async function createApp() {
         booking.assignedDriver = selectedDriver;
       }
     } else if (actor.role === 'LOGISTICS') {
+      if (!['MATCHING', 'DRIVER_SELECTED', 'DRIVER_ACCEPTED', 'DRIVER_EN_ROUTE', 'ARRIVED_AT_PICKUP', 'PICKED_UP', 'IN_TRANSIT', 'ARRIVED_AT_DESTINATION', 'DELIVERED', 'COMPLETED', 'CANCELLED'].includes(status)) return res.status(400).json({ error: 'Invalid transport status.' });
       if (booking.logisticsUserId && booking.logisticsUserId !== actor.id) return res.status(403).json({ error: 'This booking has already been claimed by another logistics account.' });
     } else if (actor.role !== 'ADMIN') return res.status(403).json({ error: 'Only the assigned logistics provider can update transport status.' });
 

@@ -151,26 +151,11 @@ export const ScientificStorageView: React.FC = () => {
   const averageRate = 22;
   const storageCostTotal = Math.round((averageRate / 30) * selectedHoldingDays * holdingQuantity);
 
-  // Crop-specific seasonal surge expectation
-  const baseSurgeMap: Record<string, number> = {
-    Onion: 340,
-    Soybean: 520,
-    Cotton: 720,
-    Wheat: 380,
-    'Gram/Chana': 480,
-    'Tur/Arhar': 620,
-  };
-  const baseSurge = baseSurgeMap[selectedCrop] || 350;
-  const durationFactor =
-    selectedHoldingDays <= 15 ? 0.45 :
-    selectedHoldingDays <= 30 ? 0.75 :
-    selectedHoldingDays <= 45 ? 1.0 :
-    selectedHoldingDays <= 60 ? 1.25 :
-    selectedHoldingDays <= 90 ? 1.45 : 1.55;
-
-  const expectedSurgePerQtl = Math.round(baseSurge * durationFactor);
-  const grossGainTotal = expectedSurgePerQtl * holdingQuantity;
-  const netStorageSurplus = grossGainTotal - storageCostTotal;
+  // Market appreciation cannot be predicted from storage duration alone.
+  // Show rent only; do not present a fabricated future price or profit.
+  const expectedSurgePerQtl = 0;
+  const grossGainTotal = 0;
+  const netStorageSurplus = -storageCostTotal;
 
   const handleOpenBooking = (fac: StorageFacility) => {
     setBookingFacility(fac);
@@ -228,13 +213,13 @@ export const ScientificStorageView: React.FC = () => {
               {language === 'mr' ? 'शासकीय वखार व शीतगृह सुविधा' : 'Warehouses & Cold Storage'}
             </h1>
             <Badge variant="emerald" size="sm">
-              {language === 'mr' ? 'थेट जागा उपलब्धता' : 'Verified Capacity'}
+              {language === 'mr' ? 'गोदाम माहिती' : 'Facility information'}
             </Badge>
           </div>
           <p className="text-xs text-slate-500">
             {language === 'mr'
               ? 'जवळचे शासकीय गोदामे, रिकामी जागा, मासिक भाडे दर आणि e-NWR बँक तारण कर्ज सुविधा.'
-              : 'Find nearby accredited warehouses, check remaining space, monthly rent, and book storage with instant pledge loans.'}
+              : 'View listed facilities and submit a storage request. Availability must be confirmed by the facility; this does not apply for a pledge loan.'}
           </p>
         </div>
 

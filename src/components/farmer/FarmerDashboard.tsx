@@ -158,10 +158,14 @@ export const FarmerDashboard: React.FC = () => {
   const activeWeather = DISTRICT_WEATHER_DATA[selectedWeatherCity] || DISTRICT_WEATHER_DATA['Solapur'];
 
   // Fallback stats matching mockup
-  const activeLotsCount = lots.length > 0 ? lots.length : 2;
-  const buyerMatchesCount = 5;
-  const bestNetPrice = '₹2,669';
-  const transportOptionsCount = 3;
+  const activeLotsCount = lots.filter((lot) => lot.quantityQuintals > 0 && !['SOLD', 'IN_DEAL'].includes(lot.status)).length;
+  const buyerMatchesCount = offers.filter((offer) => offer.status === 'PENDING').length;
+  const bestNetPriceValue = recommendations.length
+    ? Math.max(...recommendations.map((option) => Number(option.netRealisationPerQtl) || 0))
+    : 0;
+  const bestNetPrice = bestNetPriceValue > 0 ? `₹${bestNetPriceValue.toLocaleString('en-IN')}` : '—';
+  // No live driver availability API exists for this dashboard metric yet.
+  const transportOptionsCount = 0;
 
   return (
     <div className="space-y-6 font-sans">
