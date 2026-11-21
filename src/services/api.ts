@@ -80,6 +80,14 @@ export async function createAggregationBatch(lotIds: string[]): Promise<Aggregat
   return res.json();
 }
 
+export async function submitFarmerCounterOffer(input: { lotId: string; demandId: string; quantityQuintals: number; offeredPricePerQtl: number; notes?: string }): Promise<DealOffer> {
+  const res = await apiFetch('/api/offers/counter', {
+    method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(input),
+  });
+  if (!res.ok) { const error = await res.json().catch(() => ({})); throw new Error(error.error || 'Could not send counteroffer.'); }
+  return res.json();
+}
+
 export async function setFpoAggregationConsent(lotId: string, approved: boolean, fpoId = 'user-fpo-1'): Promise<ProduceLot> {
   const res = await apiFetch(`/api/lots/${lotId}/fpo-approval`, {
     method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ approved, fpoId }),
@@ -205,7 +213,7 @@ export async function acceptOffer(offerId: string): Promise<{ offer: DealOffer; 
   const res = await apiFetch(`/api/offers/${offerId}/accept`, {
     method: 'PATCH',
   });
-  if (!res.ok) throw new Error('Failed to accept offer');
+  if (!res.ok) { const error = await res.json().catch(() => ({})); throw new Error(error.error || 'Failed to accept offer'); }
   return res.json();
 }
 
@@ -213,7 +221,7 @@ export async function rejectOffer(offerId: string): Promise<DealOffer> {
   const res = await apiFetch(`/api/offers/${offerId}/reject`, {
     method: 'PATCH',
   });
-  if (!res.ok) throw new Error('Failed to reject offer');
+  if (!res.ok) { const error = await res.json().catch(() => ({})); throw new Error(error.error || 'Failed to reject offer'); }
   return res.json();
 }
 
@@ -671,36 +679,3 @@ export async function explainWeatherAdvisory(params: {
   }
   return res.json();
 }
-
-export async function sendNegotiationMessage(params: {
-  buyerName: string;
-  buyerOrg: string;
-  crop: string;
-  variety?: string;
-  quantityQuintals: number;
-  initialOfferedPrice: number;
-  farmerCounterPrice: number;
-  farmerMessage?: string;
-  language?: 'mr' | 'en';
-}): Promise<{
-  buyerName: string;
-  buyerOrg: string;
-  status: 'ACCEPTED' | 'COUNTERED' | 'REJECTED';
-  buyerCounterPrice: number;
-  replyMessage: string;
-  dealReady: boolean;
-  timestamp: string;
-}> {
-  const res = await apiFetch('/api/negotiation/respond', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(params),
-  });
-  if (!res.ok) {
-    const err = await res.json().catch(() => ({}));
-    throw new Error(err.error || 'Negotiation failed');
-  }
-  return res.json();
-}
-
-

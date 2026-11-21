@@ -75,6 +75,7 @@ import {
   createOffer,
   rejectOffer,
   acceptOfferWithAtomicAllocation,
+  createFarmerCounterOffer,
   getDeals,
   getDealById,
   transitionDealLifecycle,
@@ -451,6 +452,16 @@ export async function createApp() {
     }
   });
 
+  app.post('/api/offers/counter', async (req, res) => {
+    try {
+      if (!requireRoles(req, res, ['FARMER'])) return;
+      const counter = await createFarmerCounterOffer(req.body, getRequestUser(req));
+      res.status(201).json(counter);
+    } catch (err: any) {
+      res.status(400).json({ error: err.message || 'Could not send counteroffer.' });
+    }
+  });
+
   // Farmer-controlled consent for FPO aggregation. The FPO cannot self-approve a lot.
   app.patch('/api/lots/:id/fpo-approval', async (req, res) => {
     try {
@@ -497,7 +508,7 @@ export async function createApp() {
     try {
       if (!requireRoles(req, res, ['FARMER', 'BUYER', 'FPO'])) return;
       const actor = getRequestUser(req);
-      const matching = await getOffers(actor.role === 'FARMER' ? actor.id : undefined, actor.role === 'BUYER' ? actor.id : undefined);
+      const matching = await getOffers(actor.role === 'FARMER' ? actor.id : undefined, ['BUYER', 'FPO'].includes(actor.role) ? actor.id : undefined);
       const offer = matching.find((entry: any) => entry.id === req.params.id && (entry.farmerId === actor.id || entry.buyerId === actor.id));
       if (!offer) return res.status(404).json({ error: 'Offer not found for this account.' });
       const rejected = await rejectOffer(req.params.id);
@@ -516,14 +527,10 @@ export async function createApp() {
     try {
       if (!requireRoles(req, res, ['FARMER', 'BUYER', 'FPO'])) return;
       const actor = getRequestUser(req);
-      const matching = await getOffers(actor.role === 'FARMER' ? actor.id : undefined, actor.role === 'BUYER' ? actor.id : undefined);
-      const offer = matching.find((entry: any) => entry.id === req.params.id && entry.farmerId === actor.id);
-      if (!offer) return res.status(403).json({ error: 'Only the farmer who owns the offered lot can accept it.' });
-      const result = await acceptOfferWithAtomicAllocation(
-        req.params.id,
-        actor.name,
-        actor.role
-      );
+      const matching = await getOffers(actor.role === 'FARMER' ? actor.id : undefined, ['BUYER', 'FPO'].includes(actor.role) ? actor.id : undefined);
+      const offer = matching.find((entry: any) => entry.id === req.params.id);
+      if (!offer) return res.status(404).json({ error: 'Offer not found for this account.' });
+      const result = await acceptOfferWithAtomicAllocation(req.params.id, actor);
       res.json(result);
     } catch (err: any) {
       console.error('[API /api/offers/:id/accept conflict]', err.message);
@@ -1387,68 +1394,6 @@ export async function createApp() {
     } catch (err: any) {
       console.error('[API /api/ai/explain-weather-advisory error]', err);
       res.status(500).json({ error: 'Failed to explain weather advisory', details: err.message });
-    }
-  });
-
-  app.post('/api/negotiation/respond', async (req, res) => {
-    try {
-      const {
-        buyerName,
-        buyerOrg,
-        crop,
-        variety,
-        quantityQuintals,
-        initialOfferedPrice,
-        farmerCounterPrice,
-        farmerMessage,
-        language = 'mr',
-      } = req.body;
-
-      const basePrice = Number(initialOfferedPrice || 4800);
-      const counterPrice = Number(farmerCounterPrice || basePrice + 50);
-      const diff = counterPrice - basePrice;
-      const pctDiff = (diff / basePrice) * 100;
-      const isMarathi = language === 'mr';
-
-      let buyerStatus: 'ACCEPTED' | 'COUNTERED' | 'REJECTED' = 'COUNTERED';
-      let buyerCounterPrice = basePrice;
-      let replyMessage = '';
-
-      if (pctDiff <= 2.5) {
-        // Small difference (up to ~₹120) -> Buyer accepts!
-        buyerStatus = 'ACCEPTED';
-        buyerCounterPrice = counterPrice;
-        replyMessage = isMarathi
-          ? `नमस्कार! आम्ही तुमचा ${counterPrice} रु/क्विंटल भाव मान्य करतो. तुमच्या ${crop}ची प्रत आणि ओलावा पाहता हा वाजवी दर आहे. चला त्वरित सौदा पक्का करूया!`
-          : `Hello! We accept your counter-offer of ₹${counterPrice}/Qtl. Considering the Grade A quality of your ${crop}, this is a fair rate. Let us lock the deal!`;
-      } else if (pctDiff <= 6.0) {
-        // Moderate difference -> Buyer meets halfway!
-        buyerStatus = 'COUNTERED';
-        buyerCounterPrice = Math.round(basePrice + diff * 0.6);
-        replyMessage = isMarathi
-          ? `आम्हाला तुमचा माल नक्की घ्यायचा आहे. परंतु वाहतूक व प्रक्रिया खर्च पाहता आम्ही जास्तीत जास्त ₹${buyerCounterPrice}/क्विंटल देऊ शकतो. हा दर तुम्हाला मान्य आहे का?`
-          : `We are keen to procure your lot. Factoring transport and processing overheads, our best revised offer is ₹${buyerCounterPrice}/Qtl. Would this be acceptable?`;
-      } else {
-        // High difference -> Buyer explains market cap
-        buyerStatus = 'COUNTERED';
-        buyerCounterPrice = Math.round(basePrice + 50);
-        replyMessage = isMarathi
-          ? `सध्या बाजार समितीमध्ये कमाल घाऊक दर ₹${basePrice + 70} सुरू आहे. आम्ही जास्तीत जास्त ₹${buyerCounterPrice}/क्विंटल पर्यंत वाढवू शकतो (सोबत १००% बँक एस्क्रो हमी).`
-          : `Current terminal market cap is around ₹${basePrice + 70}. With guaranteed 100% bank escrow, our best achievable counter is ₹${buyerCounterPrice}/Qtl.`;
-      }
-
-      res.json({
-        buyerName: buyerName || 'Verified Institutional Buyer',
-        buyerOrg: buyerOrg || 'Agri Procurement Ltd',
-        status: buyerStatus,
-        buyerCounterPrice,
-        replyMessage,
-        dealReady: buyerStatus === 'ACCEPTED',
-        timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      });
-    } catch (err: any) {
-      console.error('[API /api/negotiation/respond error]', err);
-      res.status(500).json({ error: 'Negotiation failed', details: err.message });
     }
   });
 

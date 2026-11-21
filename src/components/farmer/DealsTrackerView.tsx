@@ -852,8 +852,8 @@ export const DealsTrackerView: React.FC = () => {
                             <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                             <span>
                               {language === 'mr'
-                                ? `आपली स्वाक्षरी पूर्ण झाली! खरेदीदाराकडून (${currentDeal.buyerOrg}) बँकेत १००% एस्क्रो जमा होण्याची प्रतीक्षा.`
-                                : `✓ You have signed! Waiting for Buyer (${currentDeal.buyerOrg}) to confirm bank payment.`}
+                              ? `आपली संमती नोंदवली. खरेदीदाराच्या बँक पेमेंट नोंदीची प्रतीक्षा.`
+                              : `Your acknowledgement is recorded. Waiting for the buyer to record their bank payment.`}
                             </span>
                           </div>
                         )
@@ -867,8 +867,8 @@ export const DealsTrackerView: React.FC = () => {
                             <Lock className="w-4 h-4 text-blue-200" />
                             <span>
                               {language === 'mr'
-                                ? 'खरेदीदार: १००% एस्क्रो रक्कम बँकेत जमा करा व करार करा →'
-                                : 'Buyer Action: Confirm bank payment & execute contract →'}
+                                ? 'खरेदीदार: पेमेंटची व्यवस्था व कराराची संमती नोंदवा →'
+                                : 'Buyer Action: Record payment arrangement & contract acknowledgement →'}
                             </span>
                           </button>
                         ) : (
@@ -876,8 +876,8 @@ export const DealsTrackerView: React.FC = () => {
                             <CheckCircle2 className="w-4 h-4 text-blue-600 shrink-0" />
                             <span>
                               {language === 'mr'
-                                ? `एस्क्रो रक्कम सुरक्षित जमा झाली! शेतकऱ्याच्या (${currentDeal.farmerName}) स्वाक्षरीची प्रतीक्षा.`
-                                : `✓ Payment confirmed! Waiting for Farmer (${currentDeal.farmerName}) to sign harvest commitment.`}
+                                ? `पेमेंटची नोंद झाली. शेतकरी (${currentDeal.farmerName}) यांच्याकडून मालाच्या अटींची संमती प्रतीक्षित.`
+                                : `Buyer acknowledgement recorded. Waiting for ${currentDeal.farmerName} to acknowledge the produce terms.`}
                             </span>
                           </div>
                         )
@@ -1338,15 +1338,15 @@ export const DealsTrackerView: React.FC = () => {
               </div>
               <div className="space-y-2 text-xs">
                 <div className="flex justify-between text-slate-600">
-                    <span>Payment Reference:</span>
+                  <span>Prototype payment reference:</span>
                   <span className="font-mono font-bold text-slate-800">
                     {currentDeal.payment.escrowAccountRef}
                   </span>
                 </div>
                 <div className="flex justify-between text-slate-600">
-                  <span>Funds Secured:</span>
+                  <span>Funds held by KisanSetu:</span>
                   <span className="font-bold text-emerald-700">
-                    ₹{(currentDeal.payment.amountHeld || 0).toLocaleString()}
+                    No bank connection
                   </span>
                 </div>
                 <div className="pt-2 border-t border-slate-100 space-y-1.5">
@@ -1369,19 +1369,19 @@ export const DealsTrackerView: React.FC = () => {
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="text-slate-500">Farmer E-Signature:</span>
                     <span className={`font-semibold ${currentDeal.farmerSignature?.signed ? 'text-emerald-700' : 'text-slate-400'}`}>
-                      {currentDeal.farmerSignature?.signed ? '✓ Signed (Aadhaar)' : 'Pending Lock'}
+                      {currentDeal.farmerSignature?.signed ? '✓ Acknowledged in prototype' : 'Pending'}
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-[11px]">
                     <span className="text-slate-500">Buyer Payment Status:</span>
                     <span className={`font-semibold ${currentDeal.buyerSignature?.escrowFunded ? 'text-blue-700' : 'text-slate-400'}`}>
-                      {currentDeal.buyerSignature?.escrowFunded ? '✓ 100% Locked' : 'Pending Lock'}
+                      {currentDeal.buyerSignature?.escrowFunded ? '✓ Payment arrangement recorded' : 'Pending'}
                     </span>
                   </div>
                 </div>
               </div>
               <p className="text-[11px] text-slate-400 pt-1">
-                Both parties execute legally binding electronic contracts under IT Act Sec 10A before transport.
+                These are prototype acknowledgements. They are not Aadhaar e-signatures or a legal signing service.
               </p>
             </div>
 
@@ -1441,7 +1441,7 @@ export const DealsTrackerView: React.FC = () => {
                 </div>
                 {currentDeal.weighbridgeReceipt && (
                   <span className="font-semibold text-[11px] text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                    Kanta Verified
+                    Receipt recorded
                   </span>
                 )}
               </div>
@@ -1534,18 +1534,18 @@ export const DealsTrackerView: React.FC = () => {
               <span>
                 {language === 'mr'
                   ? 'पायरी ४: सौदा, गाडी व सुरक्षित बँक पेमेंट'
-                  : 'Step 4: Deals, Logistics & Guaranteed Bank Settlement'}
+                  : 'Step 4: Deals, Logistics & Bank Payment Record'}
               </span>
             </div>
             <h4 className="text-base font-bold font-serif">
               {language === 'mr'
                 ? 'शेतकरी ते खरेदीदार थेट सुरक्षित व्यवहार'
-                : 'Direct Farmer-to-Buyer Verified Settlement'}
+                : 'Direct Farmer-to-Buyer Transaction'}
             </h4>
             <p className="text-xs text-emerald-100/80 mt-0.5 max-w-2xl">
               {language === 'mr'
-                ? 'गाडी वजनकाट्यावर पोहोचून माल तपासणी पूर्ण होताच एस्क्रो खात्यातून थेट आपल्या बँक खात्यात पैसे जमा होतात.'
-                : 'As soon as the truck completes weighbridge verification and assay inspection, escrow funds disburse directly to your verified bank account.'}
+                ? 'वितरणानंतर खरेदीदार पेमेंटची नोंद करतो आणि शेतकरी रक्कम मिळाल्याची नोंद करतो. किसानसेतू बँक व्यवहार करत नाही.'
+                : 'After delivery, the buyer records payment sent and the farmer records receipt. KisanSetu does not move or verify bank funds.'}
             </p>
           </div>
           <div className="flex items-center gap-2 shrink-0">
@@ -1637,116 +1637,6 @@ export const DealsTrackerView: React.FC = () => {
           isOpen={showContractModal}
           onClose={() => setShowContractModal(false)}
         />
-      )}
-
-      {/* Escrow Explainer Modal ("What is Escrow?") */}
-      {showEscrowExplainer && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/70 backdrop-blur-xs overflow-y-auto">
-          <div className="bg-white rounded-3xl border border-slate-200/90 shadow-2xl max-w-xl w-full overflow-hidden my-6 animate-in fade-in zoom-in-95 duration-200">
-            {/* Modal Header */}
-            <div className="p-5 sm:p-6 bg-gradient-to-r from-emerald-900 to-slate-900 text-white flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-emerald-600/80 text-white flex items-center justify-center font-bold">
-                  <ShieldCheck className="w-6 h-6 text-emerald-300" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-bold font-serif text-white">
-                    {language === 'mr' ? 'एस्क्रो खाते (Escrow) म्हणजे काय?' : 'What is Agri Trade Escrow?'}
-                  </h3>
-                  <p className="text-xs text-emerald-200">
-                    {language === 'mr' ? 'शेतकरी आणि खरेदीदार दोघांसाठी १००% सुरक्षित व्यवहार' : '100% Guaranteed Payment Security for Farmers & Buyers'}
-                  </p>
-                </div>
-              </div>
-
-              <button
-                type="button"
-                onClick={() => setShowEscrowExplainer(false)}
-                className="p-2 rounded-xl bg-white/10 hover:bg-white/20 text-white transition-colors cursor-pointer"
-              >
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-
-            {/* Modal Content */}
-            <div className="p-5 sm:p-6 space-y-4 text-xs text-slate-600">
-              <div className="p-4 rounded-2xl bg-emerald-50 border border-emerald-200/80 text-emerald-950 space-y-2">
-                <p className="font-bold text-sm">
-                  {language === 'mr'
-                    ? '🌾 एस्क्रो म्हणजे त्रयस्थ विश्वासू बँक खाते (उदा. ICICI / SBI):'
-                    : '🌾 Escrow is an RBI-Regulated Neutral Bank Holding Account:'}
-                </p>
-                <p className="leading-relaxed">
-                  {language === 'mr'
-                    ? 'पारंपरिक व्यवहारात शेतमाल दिल्यानंतर शेतकर्‍यांना पैसे मिळण्यास विलंब किंवा फसवणूक होण्याची भीती असते, तर आगाऊ पैसे दिल्यास खरेदीदाराला मालाची प्रतवारी न मिळण्याची भीती असते. किसान सेतूच्या एस्क्रो खात्यामुळे दोघांचीही पूर्ण सुरक्षा होते.'
-                    : 'In traditional trade, farmers fear delayed payment or defaults after handing over crops, while buyers fear receiving substandard lots if they pay in advance. KisanSetu Escrow eliminates this risk for both.'}
-                </p>
-              </div>
-
-              {/* 3 Steps of Escrow */}
-              <div className="space-y-2.5">
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-start gap-3">
-                  <div className="w-6 h-6 rounded-lg bg-emerald-700 text-white flex items-center justify-center font-bold shrink-0 text-xs mt-0.5">
-                    1
-                  </div>
-                  <div>
-                    <span className="font-bold text-slate-900 block">
-                      {language === 'mr' ? 'खरेदीदाराकडून १००% रक्कम जमा व लॉक' : '100% Contract Value Locked Before Dispatch'}
-                    </span>
-                    <p className="text-slate-500 mt-0.5">
-                      {language === 'mr'
-                        ? 'शेतमालाची प्रतवारी पास झाल्यावर खरेदीदार पूर्ण रक्कम एस्क्रो खात्यात जमा करतो. पैसे जमा झाल्याशिवाय माल भरला जात नाही.'
-                        : 'Once quality assay passes, the institutional buyer deposits 100% of the funds into the Escrow account. Bags are not loaded until funds are confirmed locked.'}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-start gap-3">
-                  <div className="w-6 h-6 rounded-lg bg-emerald-700 text-white flex items-center justify-center font-bold shrink-0 text-xs mt-0.5">
-                    2
-                  </div>
-                  <div>
-                    <span className="font-bold text-slate-900 block">
-                      {language === 'mr' ? 'सुरक्षित वाहतूक व वजन पावती (धरमकाटा)' : 'Weighbridge & In-Transit GPS Protection'}
-                    </span>
-                    <p className="text-slate-500 mt-0.5">
-                      {language === 'mr'
-                        ? 'माल पोहोचल्यानंतर खरेदीदार आणि ड्रायव्हर डिजिटल वजन पावतीवर स्वाक्षरी करतात. खरेदीदार मालाचे पैसे परस्पर कापू शकत नाही.'
-                        : 'Upon arrival, the buyer weighbridge slip confirms gross and tare weight. Neither party can unilaterally alter prices or default.'}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex items-start gap-3">
-                  <div className="w-6 h-6 rounded-lg bg-emerald-700 text-white flex items-center justify-center font-bold shrink-0 text-xs mt-0.5">
-                    3
-                  </div>
-                  <div>
-                    <span className="font-bold text-slate-900 block">
-                      {language === 'mr' ? 'थेट शेतकऱ्याच्या बँक खात्यात तत्काळ जमा' : 'Instant Automatic Payout to Farmer Bank A/C'}
-                    </span>
-                    <p className="text-slate-500 mt-0.5">
-                      {language === 'mr'
-                        ? 'पोहोच पावती मिळताच एस्क्रो खात्यातून थेट NEFT/RTGS द्वारे शेतकऱ्याच्या खात्यात पैसे जमा होतात.'
-                        : 'Dual electronic delivery confirmation automatically triggers direct bank disbursement to the farmer account with zero middleman cuts.'}
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Close Action */}
-              <div className="pt-2 flex justify-end">
-                <button
-                  type="button"
-                  onClick={() => setShowEscrowExplainer(false)}
-                  className="px-5 py-2.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white font-bold text-xs shadow-xs cursor-pointer"
-                >
-                  {language === 'mr' ? 'समजले, धन्यवाद (Close)' : 'Understood, Close'}
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
       )}
 
       {/* Role-Based Workflow Modals */}

@@ -101,7 +101,7 @@ export interface BuyerDemand {
   };
   maxDistanceKm: number;
   requiredByDate: string;
-  paymentTerms: '100% Escrow on Verification' | '50% Dispatch + 50% Delivery' | 'Instant Direct UPI';
+  paymentTerms: 'Direct bank payment after delivery' | '50% dispatch + 50% delivery' | 'UPI after weighbridge receipt' | '100% Escrow on Verification' | '50% Dispatch + 50% Delivery' | 'Instant Direct UPI';
   minLotSizeQuintals?: number;
   maxForeignMatterPct?: number;
   minCaliberSizeMm?: number;

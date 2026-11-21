@@ -593,8 +593,7 @@ export const DecisionAssistantPanel: React.FC<DecisionAssistantPanelProps> = ({
           {topPicks.map((pick, index) => {
             const Icon = getChannelIcon(pick.option.channelType);
             const totalNet = getTotalNet(pick.option);
-            const isBuyerOrFpo =
-              pick.option.channelType === 'DIRECT_BUYER' || pick.option.channelType === 'FPO_AGGREGATION';
+            const isBuyerOrFpo = pick.option.channelType === 'DIRECT_BUYER' && Boolean(pick.option.referenceEntityId);
 
             return (
               <div

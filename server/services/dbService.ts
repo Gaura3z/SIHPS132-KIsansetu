@@ -1,4 +1,5 @@
 import { desc, eq, inArray, sql } from 'drizzle-orm';
+import { randomUUID } from 'node:crypto';
 import { db, isDbConfigured } from '../../src/db/index.ts';
 import {
   buyerDemands,
@@ -1155,7 +1156,7 @@ export async function getBuyerDemands(crop?: string, buyerId?: string) {
       deliveryLocation: r.deliveryLocation as any,
       maxDistanceKm: Number(r.maxDistanceKm) || 200,
       requiredByDate: r.requiredByDate || '',
-      paymentTerms: (r.paymentTerms as any) || '100% Escrow on Verification',
+      paymentTerms: (r.paymentTerms as any) || 'Direct bank payment after delivery',
       deliveryMode: (r.deliveryMode as any) || 'EX_FARMGATE',
       status: r.status as any,
       createdAt: r.createdAt ? r.createdAt.toISOString() : new Date().toISOString(),
@@ -1192,7 +1193,7 @@ export async function createBuyerDemand(body: any, actorUser: UserProfile) {
     },
     maxDistanceKm: Number(body.maxDistanceKm || 200),
     requiredByDate: body.requiredByDate || new Date(Date.now() + 86400000 * 10).toISOString().split('T')[0],
-    paymentTerms: body.paymentTerms || '100% Escrow on Verification',
+    paymentTerms: body.paymentTerms || 'Direct bank payment after delivery',
     deliveryMode: body.deliveryMode || 'EX_FARMGATE',
     status: 'ACTIVE',
     createdAt: new Date().toISOString(),
@@ -1259,7 +1260,7 @@ export async function getOffers(farmerId?: string, buyerId?: string, lotId?: str
       distanceKm: Number(r.distanceKm) || 165,
       estimatedFreight: Number(r.estimatedFreight) || 3300,
       netRealisationToFarmerPerQtl: Number(r.netRealisationToFarmerPerQtl) || Number(r.offeredPricePerQtl),
-      paymentTerms: r.paymentTerms || '100% Escrow on Verification',
+      paymentTerms: r.paymentTerms || 'Direct bank payment after delivery',
       notes: r.notes || '',
       status: r.status as any,
       createdAt: r.createdAt ? r.createdAt.toISOString() : new Date().toISOString(),
@@ -1282,7 +1283,9 @@ export async function createOffer(body: any, actorUser: UserProfile) {
   if (actorUser.role === 'FARMER') throw new Error('Farmers respond to buyer offers; they cannot create a buyer offer.');
 
   const price = Number(offeredPricePerQtl);
-  const qty = lot.quantityQuintals;
+  const qty = Number(body.quantityQuintals ?? lot.quantityQuintals);
+  if (!Number.isFinite(price) || price <= 0) throw new Error('Offer price must be greater than zero.');
+  if (!Number.isFinite(qty) || qty <= 0 || qty > lot.quantityQuintals) throw new Error('Offer quantity must be within the available lot quantity.');
   const gross = price * qty;
   const offerId = `offer-${Date.now()}`;
 
@@ -1314,42 +1317,74 @@ export async function createOffer(body: any, actorUser: UserProfile) {
     distanceKm: 165,
     estimatedFreight: 3300,
     netRealisationToFarmerPerQtl: transportPaidBy === 'BUYER' ? price : price - 20,
-    paymentTerms: '100% Escrow on Verification',
+    paymentTerms: 'Direct bank payment after delivery',
     notes: notes || 'Formal binding digital procurement offer.',
     status: 'PENDING' as const,
     createdAt: new Date().toISOString(),
     expiresAt: new Date(Date.now() + 86400000 * 4).toISOString(),
   };
 
-  inMemoryOffers.unshift(newOffer);
-
-  // Update lot status in memory
-  const memoryLot = inMemoryProduceLots.find((l) => l.id === lot.id);
-  if (memoryLot && memoryLot.status === 'AVAILABLE') {
-    memoryLot.status = 'OFFER_RECEIVED';
-  }
-  persistLocalData();
-
   if (isDbConfigured && db) {
-    try {
+    const { quantityQuintals: _quantityQuintals, ...offerRow } = newOffer;
       await db.insert(offers).values({
-        ...newOffer,
+        ...offerRow,
         requestedQuantityQuintals: String(qty),
         offeredPricePerQtl: String(price),
         totalGrossAmount: String(gross),
         distanceKm: '165',
         estimatedFreight: '3300',
         netRealisationToFarmerPerQtl: String(newOffer.netRealisationToFarmerPerQtl),
-        expiresAt: new Date(Date.now() + 86400000 * 4),
+        createdAt: new Date(newOffer.createdAt),
+        expiresAt: new Date(newOffer.expiresAt),
       });
 
       await db.update(produceLots).set({ status: 'OFFER_RECEIVED' }).where(eq(produceLots.id, lot.id));
-    } catch (e) {
-      console.warn('[DB] createOffer fallback to memory:', e);
-    }
   }
 
+  inMemoryOffers.unshift(newOffer);
+  const memoryLot = inMemoryProduceLots.find((l) => l.id === lot.id);
+  if (memoryLot && memoryLot.status === 'AVAILABLE') memoryLot.status = 'OFFER_RECEIVED';
+  persistLocalData();
+
   return newOffer;
+}
+
+export async function createFarmerCounterOffer(body: any, actorUser: UserProfile) {
+  const lot = await getProduceLotById(String(body.lotId || ''));
+  if (!lot || lot.farmerId !== actorUser.id) throw new Error('You can only counteroffer on your own produce lot.');
+  const demand = (await getBuyerDemands()).find((entry: any) => entry.id === body.demandId);
+  if (!demand || demand.status !== 'ACTIVE') throw new Error('This buyer demand is no longer active.');
+  if (String(demand.crop).toLowerCase() !== String(lot.crop).toLowerCase()) throw new Error('The buyer demand does not match this crop.');
+  if (demand.variety && lot.variety && String(demand.variety).toLowerCase() !== String(lot.variety).toLowerCase()) throw new Error('The buyer demand does not match this variety.');
+  const price = Number(body.offeredPricePerQtl);
+  const quantity = Number(body.quantityQuintals);
+  const demandRemaining = Number(demand.quantityRequiredQuintals) - Number(demand.quantityFulfilledQuintals || 0);
+  if (!Number.isFinite(price) || price <= 0) throw new Error('Counteroffer price must be greater than zero.');
+  if (!Number.isFinite(quantity) || quantity <= 0 || quantity > lot.quantityQuintals || quantity > demandRemaining) throw new Error('Counteroffer quantity must fit both the available lot and buyer demand.');
+  if (quantity < Number(demand.minLotSizeQuintals || 0)) throw new Error(`This buyer requires at least ${demand.minLotSizeQuintals} Qtl per lot.`);
+  const buyer = await getUserById(demand.buyerId);
+  if (!buyer) throw new Error('Buyer account for this demand could not be found.');
+  const id = `counter-${randomUUID()}`;
+  const createdAt = new Date().toISOString();
+  const counter = {
+    id, lotId: lot.id, demandId: demand.id, farmerId: actorUser.id, farmerName: actorUser.name,
+    buyerId: demand.buyerId, buyerName: demand.buyerName, buyerOrg: demand.buyerOrganization || demand.buyerName,
+    crop: lot.crop, variety: lot.variety, grade: lot.grade, quantityQuintals: quantity,
+    requestedQuantityQuintals: String(quantity), offeredPricePerQtl: price,
+    totalGrossAmount: price * quantity, transportPaidBy: 'BUYER',
+    pickupLocation: { name: `${lot.village}, ${lot.taluka}, ${lot.district}`, coordinates: lot.coordinates },
+    deliveryLocation: demand.deliveryLocation, distanceKm: 0, estimatedFreight: 0,
+    netRealisationToFarmerPerQtl: price, paymentTerms: demand.paymentTerms || 'Direct bank payment by agreement',
+    notes: String(body.notes || '').slice(0, 1000), status: 'COUNTERED' as const, createdAt,
+    expiresAt: demand.requiredByDate ? new Date(demand.requiredByDate).toISOString() : new Date(Date.now() + 86400000 * 3).toISOString(),
+  };
+  if (isDbConfigured && db) {
+    const { quantityQuintals: _quantityQuintals, ...counterRow } = counter;
+    await db.insert(offers).values({ ...counterRow, offeredPricePerQtl: String(price), totalGrossAmount: String(price * quantity), requestedQuantityQuintals: String(quantity), distanceKm: '0', estimatedFreight: '0', netRealisationToFarmerPerQtl: String(price), createdAt: new Date(counter.createdAt), expiresAt: new Date(counter.expiresAt) });
+  }
+  inMemoryOffers.unshift(counter);
+  persistLocalData();
+  return counter;
 }
 
 export async function rejectOffer(offerId: string): Promise<any> {
@@ -1383,20 +1418,37 @@ export async function rejectOffer(offerId: string): Promise<any> {
 // ----------------------------------------------------
 export async function acceptOfferWithAtomicAllocation(
   offerId: string,
-  actorName: string,
-  actorRole: string
+  actor: UserProfile
 ): Promise<{ offer: any; deal: TransactionDeal }> {
   // If Cloud SQL is connected, run real PostgreSQL transaction
   if (isDbConfigured && db) {
     try {
-      await db.transaction(async (tx: any) => {
-        const offerRows = await tx.select().from(offers).where(eq(offers.id, offerId)).limit(1);
+      return await db.transaction(async (tx: any) => {
+        const offerRows = await tx.select().from(offers).where(eq(offers.id, offerId)).limit(1).for('update');
         if (offerRows.length === 0) {
           throw new Error(`Offer ${offerId} not found`);
         }
         const offerRecord = offerRows[0];
         if (offerRecord.status === 'ACCEPTED') {
           throw new Error('Offer has already been accepted');
+        }
+        const authorized = offerRecord.status === 'COUNTERED'
+          ? ['BUYER', 'FPO'].includes(actor.role) && offerRecord.buyerId === actor.id
+          : actor.role === 'FARMER' && offerRecord.farmerId === actor.id && offerRecord.status === 'PENDING';
+        if (!authorized) throw new Error('Only the receiving party can accept this offer.');
+
+        if (offerRecord.demandId) {
+          const demandRows = await tx.select().from(buyerDemands).where(eq(buyerDemands.id, offerRecord.demandId)).limit(1).for('update');
+          const demand = demandRows[0];
+          if (!demand || demand.status !== 'ACTIVE') throw new Error('Buyer demand is no longer active.');
+          const fulfilled = Number(demand.quantityFulfilledQuintals || 0);
+          const required = Number(demand.quantityRequiredQuintals);
+          if (fulfilled + Number(offerRecord.requestedQuantityQuintals) > required) throw new Error('Accepting this counteroffer would exceed the buyer’s remaining demand.');
+          const nextFulfilled = fulfilled + Number(offerRecord.requestedQuantityQuintals);
+          await tx.update(buyerDemands).set({
+            quantityFulfilledQuintals: String(nextFulfilled),
+            status: nextFulfilled >= required ? 'FULFILLED' : 'ACTIVE',
+          }).where(eq(buyerDemands.id, offerRecord.demandId));
         }
 
         const requestedQty = Number(offerRecord.requestedQuantityQuintals);
@@ -1466,7 +1518,7 @@ export async function acceptOfferWithAtomicAllocation(
         await tx.insert(dealStatusHistory).values({
           dealId,
           state: 'OFFER_ACCEPTED',
-          actor: `${actorName} (${actorRole})`,
+          actor: `${actor.name} (${actor.role})`,
           notes: `Offer accepted at ₹${agreedPrice}/Qtl. Atomically reserved ${requestedQty} Qtl produce.`,
         });
 
@@ -1478,7 +1530,7 @@ export async function acceptOfferWithAtomicAllocation(
           quantityChangeQuintals: String(requestedQty),
           remainingLotQuantityQuintals: String(newAvailable),
           amount: String(totalAmount),
-          initiatedBy: `${actorName} (${actorRole})`,
+          initiatedBy: `${actor.name} (${actor.role})`,
           description: `Atomically allocated ${requestedQty} Qtl for deal ${dealNumber}. Remaining lot stock: ${newAvailable} Qtl.`,
         });
 
@@ -1503,7 +1555,7 @@ export async function acceptOfferWithAtomicAllocation(
             {
               state: 'OFFER_ACCEPTED',
               timestamp: new Date().toISOString(),
-              actor: `${actorName} (${actorRole})`,
+              actor: `${actor.name} (${actor.role})`,
               notes: `Offer accepted at ₹${agreedPrice}/Qtl. Atomically reserved ${requestedQty} Qtl produce.`,
             },
           ],
@@ -1522,7 +1574,7 @@ export async function acceptOfferWithAtomicAllocation(
         };
       });
     } catch (dbErr) {
-      console.warn('[DB] Transaction failed, falling back to in-memory allocation:', dbErr);
+      throw dbErr;
     }
   }
 
@@ -1530,6 +1582,10 @@ export async function acceptOfferWithAtomicAllocation(
   const offer = inMemoryOffers.find((o) => o.id === offerId);
   if (!offer) throw new Error(`Offer ${offerId} not found`);
   if (offer.status === 'ACCEPTED') throw new Error('Offer has already been accepted');
+  const authorized = offer.status === 'COUNTERED'
+    ? ['BUYER', 'FPO'].includes(actor.role) && offer.buyerId === actor.id
+    : actor.role === 'FARMER' && offer.farmerId === actor.id && offer.status === 'PENDING';
+  if (!authorized) throw new Error('Only the receiving party can accept this offer.');
 
   const requestedQty = Number(offer.requestedQuantityQuintals || offer.quantityQuintals);
   const agreedPrice = Number(offer.offeredPricePerQtl);
@@ -1543,6 +1599,15 @@ export async function acceptOfferWithAtomicAllocation(
     throw new Error(
       `Allocation rejected: Requested ${requestedQty} Qtl exceeds available inventory (${currentAvailable} Qtl remaining on lot ${offer.lotId}).`
     );
+  }
+
+  if (offer.demandId) {
+    const demand = inMemoryBuyerDemands.find((entry) => entry.id === offer.demandId);
+    if (!demand || demand.status !== 'ACTIVE') throw new Error('Buyer demand is no longer active.');
+    const nextFulfilled = Number(demand.quantityFulfilledQuintals || 0) + requestedQty;
+    if (nextFulfilled > Number(demand.quantityRequiredQuintals)) throw new Error('Accepting this counteroffer would exceed the buyer’s remaining demand.');
+    demand.quantityFulfilledQuintals = nextFulfilled;
+    demand.status = nextFulfilled >= Number(demand.quantityRequiredQuintals) ? 'FULFILLED' : 'ACTIVE';
   }
 
   // Atomically update in-memory lot
@@ -1577,7 +1642,7 @@ export async function acceptOfferWithAtomicAllocation(
       {
         state: 'OFFER_ACCEPTED',
         timestamp: new Date().toISOString(),
-        actor: `${actorName} (${actorRole})`,
+        actor: `${actor.name} (${actor.role})`,
         notes: `Offer accepted at ₹${agreedPrice}/Qtl. Atomically reserved ${requestedQty} Qtl produce.`,
       },
     ],
@@ -1600,7 +1665,7 @@ export async function acceptOfferWithAtomicAllocation(
     quantityChangeQuintals: String(requestedQty),
     remainingLotQuantityQuintals: String(newAvailable),
     amount: String(totalAmount),
-    initiatedBy: `${actorName} (${actorRole})`,
+    initiatedBy: `${actor.name} (${actor.role})`,
     description: `Atomically allocated ${requestedQty} Qtl for deal ${dealNumber}. Remaining lot stock: ${newAvailable} Qtl.`,
     createdAt: new Date().toISOString(),
   });

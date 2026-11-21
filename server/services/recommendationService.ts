@@ -354,6 +354,7 @@ export function generateNetRealisationOptions(
       channelType: 'DIRECT_BUYER',
       channelName: `Verified Institutional Buyer (${demand.buyerType})`,
       buyerOrMarketName: demand.buyerName,
+      referenceEntityId: demand.id,
       locationName: demand.deliveryLocation.name,
       distanceKm,
       grossPricePerQtl: grossPrice,

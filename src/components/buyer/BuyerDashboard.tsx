@@ -31,6 +31,9 @@ import {
   createBuyerDemand,
   fetchProduceLots,
   createOffer,
+  fetchOffers,
+  acceptOffer,
+  rejectOffer,
   fetchDeals,
   transitionDeal
 } from '../../services/api.js';
@@ -40,6 +43,7 @@ import {
   ProduceLot,
   QualityGrade,
   TransactionDeal,
+  DealOffer,
   DealLifecycleState
 } from '../../types.js';
 import { StatCard } from '../common/StatCard.js';
@@ -129,6 +133,7 @@ export const BuyerDashboard: React.FC = () => {
   const [demands, setDemands] = useState<BuyerDemand[]>([]);
   const [supplyLots, setSupplyLots] = useState<ProduceLot[]>([]);
   const [deals, setDeals] = useState<TransactionDeal[]>([]);
+  const [incomingCounters, setIncomingCounters] = useState<DealOffer[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Modals & Route Viewer State
@@ -157,7 +162,7 @@ export const BuyerDashboard: React.FC = () => {
   const [certificationRequired, setCertificationRequired] = useState('Standard Agmark FAQ');
   const [packagingPreference, setPackagingPreference] = useState('50kg Gunny Bags');
   const [deliveryMode, setDeliveryMode] = useState<'EX_FARMGATE' | 'DELIVERED_TO_WAREHOUSE' | 'SHARED_FREIGHT'>('EX_FARMGATE');
-  const [paymentTerms, setPaymentTerms] = useState<'100% Escrow on Verification' | '50% Dispatch + 50% Delivery' | 'Instant Direct UPI'>('100% Escrow on Verification');
+  const [paymentTerms, setPaymentTerms] = useState<'Direct bank payment after delivery' | '50% dispatch + 50% delivery' | 'UPI after weighbridge receipt'>('Direct bank payment after delivery');
   const [selectedHubIndex, setSelectedHubIndex] = useState(0);
   const [maxDistanceKm, setMaxDistanceKm] = useState(150);
   const [selectedDistricts, setSelectedDistricts] = useState<string[]>(['Nashik', 'Ahmednagar', 'Pune']);
@@ -165,7 +170,7 @@ export const BuyerDashboard: React.FC = () => {
     new Date(Date.now() + 86400000 * 14).toISOString().split('T')[0]
   );
   const [procurementNotes, setProcurementNotes] = useState(
-    'Produce must be cured, free from rotting, uniform size. Payment backed by 100% ICICI Escrow release.'
+    'Produce must be cured, free from rotting, uniform size. Payment is arranged directly between the buyer and farmer.'
   );
 
   // Filters for Supply
@@ -174,14 +179,16 @@ export const BuyerDashboard: React.FC = () => {
   const loadAllData = async () => {
     try {
       setLoading(true);
-      const [demandsData, lotsData, dealsData] = await Promise.all([
+      const [demandsData, lotsData, dealsData, offersData] = await Promise.all([
         fetchBuyerDemands(),
         fetchProduceLots(),
         fetchDeals(),
+        fetchOffers(undefined, user?.id),
       ]);
       setDemands(demandsData);
       setSupplyLots(lotsData);
       setDeals(dealsData);
+      setIncomingCounters(offersData.filter((offer) => offer.status === 'COUNTERED'));
     } catch (e) {
       console.error('Failed to load buyer data:', e);
     } finally {
@@ -191,7 +198,23 @@ export const BuyerDashboard: React.FC = () => {
 
   useEffect(() => {
     loadAllData();
-  }, []);
+  }, [user?.id]);
+
+  const respondToCounter = async (offer: DealOffer, accept: boolean) => {
+    try {
+      if (accept) {
+        await acceptOffer(offer.id);
+        setOfferSuccess(`Counteroffer accepted. Deal created for ${offer.quantityQuintals} Qtl at ₹${offer.offeredPricePerQtl}/Qtl.`);
+      } else {
+        await rejectOffer(offer.id);
+        setOfferSuccess('Counteroffer declined. No deal was created.');
+      }
+      await loadAllData();
+      setTimeout(() => setOfferSuccess(null), 4500);
+    } catch (err: any) {
+      alert(err.message || 'Could not record your decision.');
+    }
+  };
 
   // When crop changes, update variety default and benchmark price
   const handleCropChange = (selectedCrop: ProduceCrop) => {
@@ -276,7 +299,7 @@ export const BuyerDashboard: React.FC = () => {
         lotId: offerModalLot.id,
         offeredPricePerQtl: offeredPrice,
         transportPaidBy,
-        notes: `Formal corporate procurement offer from ${user?.businessName || 'Mahyco Foods'}. 100% Escrow deposit locked. Destination: ${selectedTerminal.name}.`,
+        notes: `Procurement offer from ${user?.businessName || 'buyer'}. Payment is arranged directly between the parties. Destination: ${selectedTerminal.name}.`,
       });
       setOfferSuccess(`Formal binding offer of ₹${offeredPrice}/Qtl dispatched to ${offerModalLot.farmerName}.`);
       setOfferModalLot(null);
@@ -320,8 +343,8 @@ export const BuyerDashboard: React.FC = () => {
 
       setOfferSuccess(
         isFarmerAlsoApproved
-          ? 'Dual-Party Settlement Completed! 100% Escrow disbursed directly to farmer bank account.'
-          : 'Buyer Escrow release authorized! Awaiting farmer confirmation of bank credit.'
+          ? 'Both parties recorded their payment confirmations in this prototype. No bank transfer is initiated by KisanSetu.'
+          : 'Your payment confirmation was recorded. Waiting for the farmer to confirm receipt; no bank transfer is initiated by KisanSetu.'
       );
       loadAllData();
       setTimeout(() => setOfferSuccess(null), 4500);
@@ -342,21 +365,21 @@ export const BuyerDashboard: React.FC = () => {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div>
             <div className="flex items-center gap-2 mb-2 flex-wrap">
-              <span className="bg-blue-800/80 border border-blue-400/30 text-blue-200 text-xs font-bold px-3 py-0.5 rounded-full font-mono">
-                GST Verified Corporate #{user?.verificationDocId || '27AAACM1944H1ZS'}
+                <span className="bg-blue-800/80 border border-blue-400/30 text-blue-200 text-xs font-bold px-3 py-0.5 rounded-full font-mono">
+                Buyer profile · Prototype
               </span>
               <span className="text-xs font-semibold text-blue-200">
                 {user?.businessName || 'Mahyco Foods & Processing Pvt. Ltd.'}
               </span>
               <span className="text-[10px] bg-emerald-950/80 text-emerald-300 border border-emerald-500/30 px-2 py-0.5 rounded-full font-bold">
-                ✓ Escrow Gateway Active
+                Payment tracking · Prototype
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-bold font-serif">
               Corporate Buyer Procurement Desk
             </h1>
             <p className="text-xs sm:text-sm text-blue-200 mt-1 max-w-2xl leading-relaxed">
-              Procure verified produce directly from smallholders and FPOs with digital assay standards, farmgate logistics, Google Maps routing, and automated mutual-approval escrow security.
+              Browse produce, review buyer demands, coordinate delivery and record payment confirmations.
             </p>
           </div>
 
@@ -391,17 +414,17 @@ export const BuyerDashboard: React.FC = () => {
           badgeVariant="blue"
         />
         <StatCard
-          label="Verified Farmgate Lots"
+          label="Listed Produce Lots"
           value={`${supplyLots.length} Supply Lots`}
-          subvalue="Assayed FAQ Standards Available"
+          subvalue="Farmer provided lot details"
           icon={Search}
           badgeText="Direct Sourcing"
           badgeVariant="emerald"
         />
         <StatCard
-          label="ICICI Escrow Locked Funds"
-          value="₹14,50,000"
-          subvalue="100% Guaranteed Farmer Payout"
+          label="Deals awaiting delivery"
+          value={`${deals.filter((deal) => !['DELIVERED', 'COMPLETED'].includes(deal.currentState)).length} deals`}
+          subvalue="No bank funds are held in this app"
           icon={ShieldCheck}
           badgeText="Bank Backed"
           badgeVariant="amber"
@@ -489,7 +512,7 @@ export const BuyerDashboard: React.FC = () => {
                 Farmer & FPO Lots Matching Quality Standards
               </h3>
               <p className="text-xs text-slate-500">
-                Browse verified farmgate produce, calculate driving routes to your terminal, and send binding purchase offers.
+                Review farmer-listed produce, estimate routes to your terminal, and send a purchase offer.
               </p>
             </div>
             <div className="text-xs text-slate-500">
@@ -538,7 +561,7 @@ export const BuyerDashboard: React.FC = () => {
                     </div>
 
                     <div className="text-[11px] text-slate-500 flex items-center gap-2 pt-0.5">
-                      <span className="text-emerald-700 font-medium">✓ Farmgate Pre-Assay Verified</span>
+                      <span className="text-slate-600 font-medium">Farmer-provided lot details · not independently verified</span>
                       <span>•</span>
                       <span>Harvest: {lot.harvestDate}</span>
                       <span>•</span>
@@ -607,13 +630,22 @@ export const BuyerDashboard: React.FC = () => {
       {/* TAB 2: MY PROCUREMENT DEMANDS */}
       {activeSubTab === 'DEMANDS' && (
         <div className="bg-white rounded-2xl border border-slate-200/90 p-6 shadow-xs space-y-4">
+          {incomingCounters.length > 0 && <section className="space-y-3 rounded-xl border border-amber-200 bg-amber-50/70 p-4" aria-label="Farmer counteroffers">
+            <div><h3 className="font-bold text-slate-900">Farmer counteroffers ({incomingCounters.length})</h3><p className="text-xs text-slate-600">Review each farmer’s proposed price and quantity. A deal is created only when you accept.</p></div>
+            <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">{incomingCounters.map((offer) => <article key={offer.id} className="rounded-xl border border-amber-200 bg-white p-4">
+              <div className="flex flex-wrap items-start justify-between gap-2"><div><h4 className="font-bold text-slate-900">{offer.farmerName} · {offer.crop}</h4><p className="text-xs text-slate-600">{offer.variety} · {offer.quantityQuintals} Qtl</p></div><Badge variant="amber" size="sm">Awaiting your decision</Badge></div>
+              <p className="mt-3 text-lg font-bold text-emerald-800">₹{offer.offeredPricePerQtl.toLocaleString()}/Qtl <span className="text-sm font-medium text-slate-500">· Total ₹{offer.totalGrossAmount.toLocaleString()}</span></p>
+              {offer.notes && <p className="mt-1 text-sm text-slate-700">{offer.notes}</p>}
+              <div className="mt-3 flex gap-2"><button type="button" onClick={() => respondToCounter(offer, true)} className="rounded-lg bg-emerald-700 px-4 py-2 text-sm font-bold text-white">Accept and create deal</button><button type="button" onClick={() => respondToCounter(offer, false)} className="rounded-lg border border-slate-300 px-4 py-2 text-sm font-semibold text-slate-700">Decline</button></div>
+            </article>)}</div>
+          </section>}
           <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-100 gap-2">
             <div>
               <h3 className="font-bold text-base text-slate-900 font-serif">
                 Active Corporate Procurement Demands ({demands.length})
               </h3>
               <p className="text-xs text-slate-500">
-                Institutional tenders published to verified smallholders and FPOs across Maharashtra.
+                Your procurement demands and farmer counteroffers.
               </p>
             </div>
             <button
@@ -729,10 +761,10 @@ export const BuyerDashboard: React.FC = () => {
           <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-3 border-b border-slate-100 gap-2">
             <div>
               <h3 className="font-bold text-base text-slate-900 font-serif">
-                Active Buyer Contracts & Mutual Escrow Settlement ({deals.length})
+                Buyer Deals & Payment Confirmations ({deals.length})
               </h3>
               <p className="text-xs text-slate-500">
-                Execute destination weighbridge clearances and dual-party escrow release approvals with farmers.
+                Record delivery receipt and each party’s bank payment confirmation.
               </p>
             </div>
             <button
@@ -824,12 +856,12 @@ export const BuyerDashboard: React.FC = () => {
                           </span>
                         </div>
                         <span className="text-[10px] font-bold text-amber-800 bg-amber-100 px-2.5 py-0.5 rounded-full border border-amber-300">
-                          Escrow Locked: ₹{deal.totalDealAmount.toLocaleString()}
+                          Prototype payment record · ₹{deal.totalDealAmount.toLocaleString()}
                         </span>
                       </div>
 
                       <p className="text-xs text-amber-900/80">
-                        Both parties must approve completion: As the buyer, authorize Escrow release after weighing produce. The transaction completes when the farmer also acknowledges credit receipt.
+                        Record that you arranged the bank payment. The farmer separately records whether it arrived. KisanSetu does not initiate or verify bank transfers.
                       </p>
 
                       <div className="grid grid-cols-1 md:grid-cols-2 gap-3 pt-1">
@@ -861,7 +893,7 @@ export const BuyerDashboard: React.FC = () => {
                               className="w-full py-2 px-3 rounded-xl bg-blue-700 hover:bg-blue-800 text-white text-xs font-bold transition-all shadow-xs flex items-center justify-center gap-1.5 cursor-pointer mt-1"
                             >
                               <ShieldCheck className="w-4 h-4 text-blue-200" />
-                              <span>Approve & Authorize Escrow Disbursement (₹{deal.totalDealAmount.toLocaleString()}) →</span>
+                              <span>Record payment sent (₹{deal.totalDealAmount.toLocaleString()}) →</span>
                             </button>
                           )}
                         </div>
@@ -1020,7 +1052,7 @@ export const BuyerDashboard: React.FC = () => {
                   </span>
                 </div>
                 <p className="text-[11px] text-blue-700">
-                  Backed by 100% Escrow deposit upon farmer acceptance. Zero middleman deductions.
+                  Prototype offer record only. KisanSetu does not hold or transfer funds.
                 </p>
               </div>
             </div>
@@ -1299,16 +1331,16 @@ export const BuyerDashboard: React.FC = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label className="block text-slate-700 font-bold mb-1">
-                    Payment Terms Guarantee
+                    Payment arrangement
                   </label>
                   <select
                     value={paymentTerms}
                     onChange={(e) => setPaymentTerms(e.target.value as any)}
                     className="w-full bg-slate-50 border border-slate-200 rounded-xl px-3 py-2 font-medium text-emerald-800"
                   >
-                    <option value="100% Escrow on Verification">100% Escrow on Verification (Guaranteed)</option>
-                    <option value="50% Dispatch + 50% Delivery">50% Dispatch + 50% Delivery</option>
-                    <option value="Instant Direct UPI">Instant Direct UPI upon Dharam Kanta Weighment</option>
+                    <option value="Direct bank payment after delivery">Direct bank payment after delivery</option>
+                    <option value="50% dispatch + 50% delivery">50% dispatch + 50% delivery</option>
+                    <option value="UPI after weighbridge receipt">UPI after weighbridge receipt</option>
                   </select>
                 </div>
 
